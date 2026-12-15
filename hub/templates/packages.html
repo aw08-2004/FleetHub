@@ -32,8 +32,11 @@
 
 {# Driven by the shared tabs.js (ARIA roles, roving tabindex, arrow keys, #hash
    linkability, last-tab persistence). Rolling a switcher by hand here would lose all of
-   that and, worse, would be a second implementation to drift out of sync. #}
-<div class="tabs" role="tablist" aria-label="{{ t('packages.views_nav') }}" data-tabs-key="packages">
+   that and, worse, would be a second implementation to drift out of sync.
+   data-tabs-remember="off": deploying switches to Deployments, so a remembered tab would
+   open this page on the history ever after. It opens on Packages unless a #hash says otherwise. #}
+<div class="tabs" role="tablist" aria-label="{{ t('packages.views_nav') }}" data-tabs-key="packages"
+     data-tabs-remember="off">
     <button class="tabs__tab tabs__tab--active" type="button" role="tab" id="tab-btn-packages"
             aria-controls="packages-pane" aria-selected="true">{{ t('packages.tab_packages') }}</button>
     <button class="tabs__tab" type="button" role="tab" id="tab-btn-deployments"
