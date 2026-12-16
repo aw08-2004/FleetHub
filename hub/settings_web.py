@@ -36,13 +36,21 @@ def _audit_diff(db_path, actor, action, before, after, level):
 
 
 def write_audited(db_path, updates, actor, action, level):
-    """settings.set_many plus one audit row per changed key. Raises set_many's ValueError
-    (nothing written) unchanged. Shared with packages_web's deploy settings, so the two
-    pages that write settings cannot drift on what an audited change looks like."""
+    """settings.set_many plus one audit row per changed key. Returns (applied, error):
+    `error` is set_many's ValueError, in which case nothing was written.
+
+    The error is returned rather than raised so the audit call sits outside any
+    `except ValueError` -- a ValueError from auditing must never reach the operator as
+    "your value was refused" when the value was in fact written. Shared with
+    packages_web's deploy settings, so the two pages that write settings cannot drift on
+    what an audited change looks like."""
     before = settings.as_dict(db_path)
-    applied = settings.set_many(db_path, updates, updated_by=actor)
+    try:
+        applied = settings.set_many(db_path, updates, updated_by=actor)
+    except ValueError as e:
+        return None, e
     _audit_diff(db_path, actor, action, before, applied, level)
-    return applied
+    return applied, None
 
 
 def reset_audited(db_path, keys, actor, action, level):
@@ -98,13 +106,12 @@ def create_settings_blueprint(db_path, login_required, access):
         if not updates:
             return jsonify({"status": "saved", "settings": settings.schema(db_path)}), 200
 
-        try:
-            write_audited(db_path, updates, _current_email(), "settings.update", level)
-        except ValueError as e:
+        _, error = write_audited(db_path, updates, _current_email(), "settings.update", level)
+        if error:
             # settings.set_many validates everything before writing anything, so a 400
             # here means nothing changed. The message names the offending field and is
             # shown verbatim next to it in the UI.
-            return refusals.refuse(e)
+            return refusals.refuse(error)
         return jsonify({"status": "saved", "settings": settings.schema(db_path)}), 200
 
     @bp.route("/api/settings/reset", methods=["POST"])

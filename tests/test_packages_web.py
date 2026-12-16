@@ -353,7 +353,7 @@ def _deploy_settings(c, db_path):
     check("the change is audited, with who and from/to",
           len(rows) == 1 and rows[0]["actor"] == "hospital@x.com"
           and rows[0]["target"] == "deploy.max_upload_mb"
-          and '"from": 512' in rows[0]["detail"] and '"to": 4096' in rows[0]["detail"])
+          and '"from": 512' in rows[0]["detail_json"] and '"to": 4096' in rows[0]["detail_json"])
 
     r = c.put("/api/packages/settings", json={"updates": {"deploy.max_upload_mb": 4097}})
     check("a value over the registry maximum is refused", r.status_code == 400)

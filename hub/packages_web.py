@@ -214,6 +214,11 @@ def create_packages_blueprint(db_path, log_dir, login_required, access, hub_url=
     #     than what `deploy_packages` already allows (it runs code as SYSTEM on every
     #     machine in scope); a finer grant here would protect nothing.
     #
+    # These are hub-wide, not per machine: a SCOPED deploy_packages holder who raises the
+    # upload cap or shortens the scheduler cadence changes it for every operator and every
+    # machine. Intended -- packages themselves are global recipes (module docstring), and
+    # the scope check that matters runs per target at deploy time.
+    #
     # Writes go through settings.DEPLOY_SETTING_KEYS, an explicit allow-list, so this can
     # never become a general settings-write endpoint the way a `deploy.` prefix test could.
     def _deploy_section():
@@ -245,11 +250,10 @@ def create_packages_blueprint(db_path, log_dir, login_required, access, hub_url=
             return jsonify({"error": f"Not a deploy setting: {unknown[0]}"}), 400
         if not updates:
             return jsonify({"error": "Nothing to update."}), 400
-        try:
-            settings_web.write_audited(db_path, updates, _current_email(),
-                                       "deploy_settings_update", fleet.LEVEL_NOTICE)
-        except ValueError as e:
-            return refusals.refuse(e)
+        _, error = settings_web.write_audited(db_path, updates, _current_email(),
+                                              "deploy_settings_update", fleet.LEVEL_NOTICE)
+        if error:
+            return refusals.refuse(error)
         return jsonify({"section": _deploy_section()}), 200
 
     @bp.route("/api/packages/settings/reset", methods=["POST"])
