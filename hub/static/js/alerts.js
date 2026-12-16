@@ -916,8 +916,12 @@ function showList(items) {
         if (!keep.has(child)) child.remove();
     }
     wanted.forEach((node, index) => {
-        const current = alertsList.children[index] || null;
-        if (current !== node) alertsList.insertBefore(node, current);
+        const current = alertsList.children[index];
+        if (current === node) return;
+        // before()/append() rather than insertBefore(node, null): same move
+        // semantics, and a node already in the list is relocated, not cloned.
+        if (current) current.before(node);
+        else alertsList.append(node);
     });
 }
 

@@ -48,6 +48,10 @@ class El {
         this.children.splice(ref ? this.children.indexOf(ref) : this.children.length, 0, node);
         node.parent = this;
     }
+    // The real DOM's before()/append(): showList uses these, not insertBefore,
+    // and both relocate a node that is already in the list.
+    before(node) { this.parent.insertBefore(node, this); }
+    append(node) { this.insertBefore(node, null); }
     replaceChildren(...nodes) {
         for (const c of [...this.children]) c.remove();
         for (const n of nodes) this.insertBefore(n, null);
