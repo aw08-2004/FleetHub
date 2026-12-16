@@ -43,6 +43,7 @@ import permissions
 import permissions_web
 import refusals
 import settings
+import settings_web
 
 
 def _lang():
@@ -218,13 +219,6 @@ def create_packages_blueprint(db_path, log_dir, login_required, access, hub_url=
     def _deploy_section():
         return settings.section_schema(db_path, "deploy", _lang())
 
-    def _audit_deploy_changes(before, after, action):
-        for key, value in after.items():
-            if before.get(key) != value:
-                fleet.audit(db_path, _current_email(), action, key,
-                            {"from": before.get(key), "to": value},
-                            level=fleet.LEVEL_NOTICE)
-
     @bp.route("/api/packages/settings", methods=["GET"])
     @login_required
     @can_deploy
@@ -251,12 +245,11 @@ def create_packages_blueprint(db_path, log_dir, login_required, access, hub_url=
             return jsonify({"error": f"Not a deploy setting: {unknown[0]}"}), 400
         if not updates:
             return jsonify({"error": "Nothing to update."}), 400
-        before = settings.as_dict(db_path)
         try:
-            applied = settings.set_many(db_path, updates, updated_by=_current_email())
+            settings_web.write_audited(db_path, updates, _current_email(),
+                                       "deploy_settings_update", fleet.LEVEL_NOTICE)
         except ValueError as e:
             return refusals.refuse(e)
-        _audit_deploy_changes(before, applied, "deploy_settings_update")
         return jsonify({"section": _deploy_section()}), 200
 
     @bp.route("/api/packages/settings/reset", methods=["POST"])
@@ -273,11 +266,8 @@ def create_packages_blueprint(db_path, log_dir, login_required, access, hub_url=
         unknown = sorted(str(k) for k in keys if k not in settings.DEPLOY_SETTING_KEYS)
         if unknown:
             return jsonify({"error": f"Not a deploy setting: {unknown[0]}"}), 400
-        before = settings.as_dict(db_path)
-        removed = settings.reset(db_path, keys, updated_by=_current_email())
-        after = settings.as_dict(db_path)
-        _audit_deploy_changes(before, {k: after[k] for k in removed if k in after},
-                              "deploy_settings_reset")
+        settings_web.reset_audited(db_path, keys, _current_email(),
+                                   "deploy_settings_reset", fleet.LEVEL_NOTICE)
         return jsonify({"section": _deploy_section()}), 200
 
     @bp.route("/api/packages/conditions/preview", methods=["POST"])
