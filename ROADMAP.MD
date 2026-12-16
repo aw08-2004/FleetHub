@@ -129,6 +129,20 @@ over the stable one. A box that fails stays open with what went wrong written ne
 the fix is a PR into `main` like anything else. The boxes below from before 2026-11-24 are owed
 on the production hub (or the named agent), as each send note says.
 
+### Alerts tab flicker on dismiss   ·   hub 1.193.1
+
+Test hub, on the Alerts tab with at least three open alerts, one pair of them bundled:
+- [ ] Dismiss a single alert. Only that card goes: no empty list, and no flicker in the ten
+  seconds after.
+- [ ] Dismiss one alert out of a bundle. The bundle updates, and the cards outside it do not move.
+
+### Packages page opens on Packages   ·   hub 1.193.1
+
+Test hub:
+- [ ] Deploy a package (it switches to Deployments), go to another page, then open Packages from
+  the sidebar. It opens on the Packages tab.
+- [ ] *Deployments in flight* on the Dashboard still opens the Deployments tab.
+
 ### Beta branch retired (2026-11-24)
 
 **Decision.** The `beta` branch is retired. Hubs are staged by pinning an exact image tag,

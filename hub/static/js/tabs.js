@@ -20,6 +20,10 @@
         if (!tabs.length) return;
 
         const key = STORAGE_PREFIX + (tablist.dataset.tabsKey || 'default');
+        // Opt-out, for a page whose own actions switch tabs: Deploy on the Packages page jumps to
+        // the deployment history, and remembering that made every later visit open on history.
+        // An explicit #hash or ?tab= still wins; only the storage read and write go.
+        const remember = tablist.dataset.tabsRemember !== 'off';
         const panelFor = (tab) => document.getElementById(tab.getAttribute('aria-controls'));
 
         // Opt-in. Absent on every tablist that shipped before the Tools page, so their
@@ -51,7 +55,7 @@
                 if (panel) panel.hidden = !selected;
             }
             if (focus) tab.focus();
-            if (persist) {
+            if (persist && remember) {
                 try { localStorage.setItem(key, tab.id); } catch (e) { /* private mode */ }
             }
             // Let a panel react to becoming visible (e.g. a chart that must resize, or
@@ -115,7 +119,9 @@
         const fromParam = tabForParam();
         const fromHash = tabForHash();
         let stored = null;
-        try { stored = localStorage.getItem(key); } catch (e) { /* ignore */ }
+        if (remember) {
+            try { stored = localStorage.getItem(key); } catch (e) { /* ignore */ }
+        }
         const fromStorage = stored ? tabs.find((t) => t.id === stored) : null;
         const initial = fromParam || fromHash || fromStorage || tabs.find((t) => t.classList.contains('tabs__tab--active')) || tabs[0];
         // persist:false skips the storage write on restore, but the URL must still be

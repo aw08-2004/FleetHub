@@ -168,7 +168,9 @@ async function dismissAlert(alertId, cardEl, btnEl) {
         // refetch below: the operator clicked it, so the card should go now. loadAlerts()
         // still runs and is what the rendering ultimately settles on.
         cardEl.remove();
-        const left = alertsList.querySelectorAll('.card').length;
+        // Alert cards only: a bundle's header is a `.card` too, and counting it would put a
+        // wrong number on the badge until the refetch corrected it.
+        const left = alertsList.querySelectorAll('.card[data-alert-id]').length;
         setAlertsEmpty(left === 0);
         setAlertBadge(left);
         loadAlerts();
@@ -195,7 +197,9 @@ const RENDERERS = {
 };
 
 function renderAlert(alert) {
-    return (RENDERERS[alert.kind] || renderGeneric)(alert);
+    const card = (RENDERERS[alert.kind] || renderGeneric)(alert);
+    card.dataset.alertId = String(alert.id);
+    return card;
 }
 
 // Every card shares this shape: a bold title, a meta paragraph, then an action row that
@@ -876,44 +880,100 @@ function renderBundle(bundle, byId) {
     return group;
 }
 
+// What each top-level node in the list was rendered from, taken before the operator touched
+// it: comparing against the live node would call a card "changed" because somebody opened
+// its detail box, and replace it under them.
+const renderedAs = new WeakMap();
+
+// Bumped by every loadAlerts() call. FleetLive never overlaps its own runs, but dismiss and
+// merge call loadAlerts directly, so two loads can be in flight at once -- and the older one
+// read the table before the dismiss. Only the newest may paint, or a dismissed alert comes back.
+let loadGeneration = 0;
+
+/** Make the list show `items` ({ id, node }, in order), leaving every node that would render
+ *  the same exactly where it is. One dismiss reloads this list at least three times (the
+ *  direct call, the route's change notice, status_watcher's), so rebuilding all of it each
+ *  time is a visible flicker on cards nothing happened to. `id` is in the key because a node's
+ *  click handlers close over it without necessarily showing it. */
+function showList(items) {
+    const unused = new Map();
+    for (const child of alertsList.children) {
+        const key = renderedAs.get(child);
+        if (key) unused.set(key, child);
+    }
+    const wanted = items.map(({ id, node }) => {
+        const key = id + '|' + node.outerHTML;
+        const kept = unused.get(key);
+        if (kept) {
+            unused.delete(key);
+            return kept;
+        }
+        renderedAs.set(node, key);
+        return node;
+    });
+    const keep = new Set(wanted);
+    for (const child of [...alertsList.children]) {
+        if (!keep.has(child)) child.remove();
+    }
+    wanted.forEach((node, index) => {
+        const current = alertsList.children[index];
+        if (current === node) return;
+        // before()/append() rather than insertBefore(node, null): same move
+        // semantics, and a node already in the list is relocated, not cloned.
+        if (current) current.before(node);
+        else alertsList.append(node);
+    });
+}
+
+function alertItems(alerts, grouping) {
+    const single = (alert) => ({ id: 'alert:' + alert.id, node: renderAlert(alert) });
+    if (!grouping) return alerts.map(single);
+
+    const byId = {};
+    for (const alert of alerts) byId[String(alert.id)] = alert;
+    const items = [];
+    const rendered = new Set();
+    for (const bundle of grouping.bundles || []) {
+        bundle.can_recommend = grouping.can_recommend;
+        bundle.can_draft_script = grouping.can_draft_script;
+        const node = renderBundle(bundle, byId);
+        if (!node) continue;
+        for (const id of bundle.alert_ids) rendered.add(String(id));
+        items.push({ id: 'bundle:' + bundle.anchor + ':' + bundle.alert_ids.join(','), node });
+    }
+    // Anything the grouping did not account for still renders. The two endpoints read the
+    // alert table a moment apart, so an alert raised between them belongs to no bundle
+    // yet -- and an alert this tab silently dropped would be the worst possible bug in an
+    // alerting feature.
+    for (const alert of alerts) {
+        if (!rendered.has(String(alert.id))) items.push(single(alert));
+    }
+    return items;
+}
+
 async function loadAlerts() {
+    const generation = ++loadGeneration;
     try {
         const resp = await fetch('/api/alerts');
         if (!resp.ok) return;
         const alerts = await resp.json();
-        alertsList.innerHTML = '';
+        // Both fetches finish before the DOM is touched. Clearing the list first and awaiting
+        // the grouping second left it empty for a whole round trip, on every refresh.
+        const grouping = await fetchBundles();
+        if (generation !== loadGeneration) return;
+
         setAlertsEmpty(alerts.length === 0);
         // The badge counts ALERTS, not bundles, and deliberately keeps doing so: it has to
         // agree with /api/alerts/count, which the poller in the shell calls and which knows
         // nothing about grouping. A badge reading 4 beside a tab showing 7 cards is a bug
         // report waiting to happen.
         setAlertBadge(alerts.length);
-
-        const byId = {};
-        for (const alert of alerts) byId[String(alert.id)] = alert;
-
-        const grouping = await fetchBundles();
-        if (!grouping) {
-            for (const alert of alerts) alertsList.appendChild(renderAlert(alert));
-            return;
-        }
-        const rendered = new Set();
-        for (const bundle of grouping.bundles || []) {
-            bundle.can_recommend = grouping.can_recommend;
-            bundle.can_draft_script = grouping.can_draft_script;
-            const node = renderBundle(bundle, byId);
-            if (!node) continue;
-            for (const id of bundle.alert_ids) rendered.add(String(id));
-            alertsList.appendChild(node);
-        }
-        // Anything the grouping did not account for still renders. The two endpoints read the
-        // alert table a moment apart, so an alert raised between them belongs to no bundle
-        // yet -- and an alert this tab silently dropped would be the worst possible bug in an
-        // alerting feature.
-        for (const alert of alerts) {
-            if (!rendered.has(String(alert.id))) alertsList.appendChild(renderAlert(alert));
-        }
+        showList(alertItems(alerts, grouping));
     } catch (e) {
+        if (generation !== loadGeneration) return;
+        // A refresh that fails leaves the last good list up; the message is for a page that
+        // has nothing to show instead.
+        if (alertsList.querySelector('.card')) return;
         // DOM rather than an innerHTML string, now that the message comes from the catalog.
         const failed = document.createElement('p');
         failed.className = 'stat-card__meta';
