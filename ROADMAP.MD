@@ -129,6 +129,16 @@ over the stable one. A box that fails stays open with what went wrong written ne
 the fix is a PR into `main` like anything else. The boxes below from before 2026-11-24 are owed
 on the production hub (or the named agent), as each send note says.
 
+### Deploy settings on the Packages page   ·   hub 1.194.0
+
+Test hub, signed in as an operator who can deploy packages but has no settings permission:
+- [ ] Packages → Settings lists the four deploy settings with their labels, ranges and defaults.
+- [ ] Set *Largest package file* to 1024, leave the box: it says Saved, and an installer over
+  512 MB now uploads (with any reverse proxy's own limit raised).
+- [ ] Type 5000: it is refused with a message under the field, and the stored value stays.
+- [ ] Reset brings it back to 512, and the audit log shows both changes.
+- [ ] An operator without deploy permission cannot open the Packages page at all.
+
 ### Alerts tab flicker on dismiss   ·   hub 1.193.1
 
 Test hub, on the Alerts tab with at least three open alerts, one pair of them bundled:

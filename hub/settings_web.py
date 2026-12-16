@@ -27,6 +27,42 @@ import settings
 from flask import Blueprint, jsonify, request
 
 
+def _audit_diff(db_path, actor, action, before, after, level):
+    """One audit row per key whose value actually moved, with its from/to."""
+    for key, value in after.items():
+        if before.get(key) != value:
+            fleet.audit(db_path, actor, action, key,
+                        {"from": before.get(key), "to": value}, level=level)
+
+
+def write_audited(db_path, updates, actor, action, level):
+    """settings.set_many plus one audit row per changed key. Returns (applied, error):
+    `error` is set_many's ValueError, in which case nothing was written.
+
+    The error is returned rather than raised so the audit call sits outside any
+    `except ValueError` -- a ValueError from auditing must never reach the operator as
+    "your value was refused" when the value was in fact written. Shared with
+    packages_web's deploy settings, so the two pages that write settings cannot drift on
+    what an audited change looks like."""
+    before = settings.as_dict(db_path)
+    try:
+        applied = settings.set_many(db_path, updates, updated_by=actor)
+    except ValueError as e:
+        return None, e
+    _audit_diff(db_path, actor, action, before, applied, level)
+    return applied, None
+
+
+def reset_audited(db_path, keys, actor, action, level):
+    """settings.reset plus one audit row per key whose effective value moved."""
+    before = settings.as_dict(db_path)
+    removed = settings.reset(db_path, keys, updated_by=actor)
+    after = settings.as_dict(db_path)
+    _audit_diff(db_path, actor, action, before,
+                {k: after[k] for k in removed if k in after}, level)
+    return removed
+
+
 def create_settings_blueprint(db_path, login_required, access):
     """Build the settings Blueprint. `login_required` (app.py's session gate) and
     `access` (the permission-group layer) are both passed in, to avoid a circular
@@ -45,14 +81,9 @@ def create_settings_blueprint(db_path, login_required, access):
         email from the request body, or the audit trail becomes fiction."""
         return permissions_web.current_actor()
 
-    def _audit_changes(before, after, action):
-        for key, value in after.items():
-            if before.get(key) != value:
-                # Security level: these keys decide whether the hub pulls and runs
-                # new code (hub.auto_update) and how much history survives.
-                fleet.audit(db_path, _current_email(), action, key,
-                            {"from": before.get(key), "to": value},
-                            level=fleet.LEVEL_SECURITY)
+    # Security level for every change made here: these keys decide whether the hub pulls
+    # and runs new code (hub.auto_update) and how much history survives.
+    level = fleet.LEVEL_SECURITY
 
     @bp.route("/api/settings", methods=["GET"])
     @login_required
@@ -75,16 +106,12 @@ def create_settings_blueprint(db_path, login_required, access):
         if not updates:
             return jsonify({"status": "saved", "settings": settings.schema(db_path)}), 200
 
-        before = settings.as_dict(db_path)
-        try:
-            applied = settings.set_many(db_path, updates, updated_by=_current_email())
-        except ValueError as e:
+        _, error = write_audited(db_path, updates, _current_email(), "settings.update", level)
+        if error:
             # settings.set_many validates everything before writing anything, so a 400
             # here means nothing changed. The message names the offending field and is
             # shown verbatim next to it in the UI.
-            return refusals.refuse(e)
-
-        _audit_changes(before, applied, "settings.update")
+            return refusals.refuse(error)
         return jsonify({"status": "saved", "settings": settings.schema(db_path)}), 200
 
     @bp.route("/api/settings/reset", methods=["POST"])
@@ -97,11 +124,7 @@ def create_settings_blueprint(db_path, login_required, access):
         if not isinstance(keys, list):
             return jsonify({"error": "keys must be a list"}), 400
 
-        before = settings.as_dict(db_path)
-        removed = settings.reset(db_path, keys, updated_by=_current_email())
-        after = settings.as_dict(db_path)
-        _audit_changes(before, {k: after[k] for k in removed if k in after},
-                       "settings.reset")
+        removed = reset_audited(db_path, keys, _current_email(), "settings.reset", level)
         return jsonify({"status": "reset", "keys": removed,
                         "settings": settings.schema(db_path)}), 200
 

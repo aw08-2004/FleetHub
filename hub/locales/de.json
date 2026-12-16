@@ -2050,6 +2050,11 @@
     "views_nav": "Paketansichten",
     "tab_packages": "Pakete",
     "tab_deployments": "Verteilungen",
+    "tab_settings": "Einstellungen",
+    "settings": {
+      "intro": "Grenzwerte und Wiederholungsvorgaben für alle Pakete und Verteilungen. Ein Wert wird gespeichert, sobald Sie das Feld verlassen.",
+      "range": "Zulässig: {min} bis {max}"
+    },
     "empty": "Noch keine Pakete definiert.",
     "empty_hint": "Ein Paket ist ein Installer plus die Angabe, wie er still läuft und woran man seinen Erfolg erkennt.",
     "col": {

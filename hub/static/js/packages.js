@@ -15,6 +15,7 @@
 
 const packagesPane = document.getElementById('packages-pane');
 const deploymentsPane = document.getElementById('deployments-pane');
+const deploySettingsPane = document.getElementById('deploy-settings-pane');
 
 const packageModal = document.getElementById('package-modal');
 const packageError = document.getElementById('package-error');
@@ -87,6 +88,150 @@ function toEpoch(value) {
 // This page only reacts to a panel becoming visible: a deployment list goes stale within
 // seconds, so it is refetched on show rather than left at whatever it said last time.
 deploymentsPane.addEventListener('tab:shown', () => loadDeployments());
+deploySettingsPane.addEventListener('tab:shown', () => loadDeploySettings());
+
+// ---------------------------------------------------------------- deploy settings
+//
+// The deploy.* settings (upload cap, retry defaults, scheduler cadence) from
+// GET /api/packages/settings, which serves settings.schema()'s `deploy` section -- the
+// same labels, units, bounds and defaults the Settings page would show, so nothing here is
+// a copy of the registry. Fields render from that list, so a new deploy.* key appears on
+// this tab with no JS change.
+//
+// Every deploy.* key is an int today, so only a number box is built. A key of another
+// type is shown read-only with a note rather than squeezed into a number box: settings.js
+// once rendered text settings as number inputs, which silently sent null on blur and wiped
+// the stored value (tests/test_settings.py, test_every_registry_type_has_a_control).
+//
+// One field saves on `change` (blur or Enter), like the Settings page, so a half-typed
+// "1" on the way to "1024" is never sent and refused against its minimum.
+
+let deploySettingsStatus = { key: null, text: '', cls: '' };
+let deploySettingsSeq = 0;
+
+function deploySettingId(key) { return `deploy-set-${key.replaceAll('.', '-')}`; }
+
+function describeSetting(field, value) {
+    return field.unit ? t('settings.describe.with_unit', { value, unit: field.unit })
+                      : String(value);
+}
+
+function hasBound(value) { return value !== null && value !== undefined; }
+
+async function loadDeploySettings() {
+    try {
+        const body = await api('/api/packages/settings');
+        renderDeploySettings(body.section);
+    } catch (e) {
+        deploySettingsPane.replaceChildren(
+            el('p', 'setting__error', t('settings.load_failed', { error: e.message })));
+    }
+}
+
+function renderDeploySettings(section) {
+    const card = el('div', 'card');
+    card.appendChild(el('h2', 'section-title', section?.label ?? ''));
+    card.appendChild(el('p', 'stat-card__meta', t('packages.settings.intro')));
+    (section?.fields ?? []).forEach((field) => card.appendChild(renderDeploySetting(field)));
+    deploySettingsPane.replaceChildren(card);
+}
+
+function deploySettingInput(field) {
+    const input = el('input', 'input setting__input');
+    input.type = 'number';
+    input.id = deploySettingId(field.key);
+    if (hasBound(field.min)) input.min = String(field.min);
+    if (hasBound(field.max)) input.max = String(field.max);
+    if (field.type === 'float') input.step = 'any';
+    input.value = hasBound(field.value) ? String(field.value) : '';
+    input.addEventListener('change', () => {
+        const raw = input.value.trim();
+        if (raw === '') return;   // an empty box is "not finished typing", not null
+        void submitDeploySetting(field.key, 'PUT', '/api/packages/settings',
+                                 { updates: { [field.key]: Number(raw) } },
+                                 (error) => t('settings.save_failed', { error }));
+    });
+    return input;
+}
+
+// The line under a field: its allowed range, then its default.
+function deploySettingBounds(field) {
+    const parts = [];
+    if (hasBound(field.min) && hasBound(field.max)) {
+        parts.push(t('packages.settings.range', {
+            min: describeSetting(field, field.min), max: describeSetting(field, field.max) }));
+    }
+    parts.push(t('settings.default_is', { value: describeSetting(field, field.default) }));
+    return parts.join(' · ');
+}
+
+function renderDeploySetting(field) {
+    const row = el('div', field.is_default ? 'setting' : 'setting setting--changed');
+    row.dataset.key = field.key;
+    const top = el('div', 'setting__row');
+    const label = el('label', 'setting__label', field.label);
+    top.appendChild(label);
+
+    const numeric = field.type === 'int' || field.type === 'float';
+    if (numeric) {
+        const input = deploySettingInput(field);
+        label.htmlFor = input.id;
+        top.appendChild(input);
+        if (field.unit) top.appendChild(el('span', 'setting__unit', field.unit));
+    } else {
+        top.appendChild(el('span', null, describeSetting(field, field.value)));
+    }
+    if (numeric && !field.is_default) {
+        const reset = el('button', 'btn btn--ghost', t('settings.reset'));
+        reset.type = 'button';
+        reset.addEventListener('click', () => submitDeploySetting(
+            field.key, 'POST', '/api/packages/settings/reset', { keys: [field.key] },
+            (error) => t('settings.reset_failed', { error })));
+        top.appendChild(reset);
+    }
+    row.appendChild(top);
+
+    if (field.help) row.appendChild(el('p', 'setting__help', field.help));
+    row.appendChild(el('div', 'setting__default', deploySettingBounds(field)));
+    row.appendChild(deploySettingStatusNode(field.key));
+    return row;
+}
+
+// Kept outside the render so the "Saved" or error line survives the re-render a save
+// triggers, and sits under the field it is about.
+function deploySettingStatusNode(key) {
+    const status = el('span', 'autosave');
+    if (deploySettingsStatus.key !== key) return status;
+    status.textContent = deploySettingsStatus.text;
+    if (deploySettingsStatus.cls) status.className = `autosave ${deploySettingsStatus.cls}`;
+    return status;
+}
+
+function setDeploySettingsStatus(key, text, cls) {
+    deploySettingsStatus = { key, text, cls: cls || '' };
+    const node = deploySettingsPane.querySelector(`[data-key="${CSS.escape(key)}"] .autosave`);
+    if (node) {
+        node.textContent = text;
+        node.className = cls ? `autosave ${cls}` : 'autosave';
+    }
+}
+
+// A save and a Reset differ only in the route, the body and the failure wording (passed
+// as a function so its catalog key stays a literal the i18n test can see); both answer
+// with the re-read section. The seq guard drops a slow answer that a newer edit has superseded.
+async function submitDeploySetting(key, method, path, payload, failText) {
+    const seq = ++deploySettingsSeq;
+    setDeploySettingsStatus(key, t('common.saving'), '');
+    try {
+        const body = await api(path, json(method, payload));
+        if (seq !== deploySettingsSeq) return;
+        deploySettingsStatus = { key, text: t('common.saved'), cls: 'autosave--saved' };
+        renderDeploySettings(body.section);
+    } catch (e) {
+        if (seq !== deploySettingsSeq) return;
+        setDeploySettingsStatus(key, failText(e.message), 'autosave--error');
+    }
+}
 
 // ---------------------------------------------------------------- package list
 

@@ -41,10 +41,15 @@
             aria-controls="packages-pane" aria-selected="true">{{ t('packages.tab_packages') }}</button>
     <button class="tabs__tab" type="button" role="tab" id="tab-btn-deployments"
             aria-controls="deployments-pane" aria-selected="false" tabindex="-1">{{ t('packages.tab_deployments') }}</button>
+    {# The deploy.* settings (hub 1.194.0). Here and not on the Settings page: see
+       packages_web's "deploy settings" block for why this is gated on deploy_packages. #}
+    <button class="tabs__tab" type="button" role="tab" id="tab-btn-deploy-settings"
+            aria-controls="deploy-settings-pane" aria-selected="false" tabindex="-1">{{ t('packages.tab_settings') }}</button>
 </div>
 
 <div class="tab-panel" id="packages-pane" role="tabpanel" aria-labelledby="tab-btn-packages"></div>
 <div class="tab-panel" id="deployments-pane" role="tabpanel" aria-labelledby="tab-btn-deployments" hidden></div>
+<div class="tab-panel" id="deploy-settings-pane" role="tabpanel" aria-labelledby="tab-btn-deploy-settings" hidden></div>
 
 <!-- ------------------------------------------------------ package editor -->
 <dialog class="modal" id="package-modal">
