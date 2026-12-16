@@ -753,6 +753,11 @@ ACTION_LEVELS = {
     "update_package": LEVEL_NOTICE,
     "delete_package": LEVEL_NOTICE,
     "upload_package_file": LEVEL_NOTICE,
+    # The deploy.* settings from the Packages page (hub 1.194.0). Notice, not the security
+    # level settings.update carries: these four keys cannot turn on code execution or
+    # delete history, which is what earns that one its level.
+    "deploy_settings_update": LEVEL_NOTICE,
+    "deploy_settings_reset": LEVEL_NOTICE,
     "cancel_deployment": LEVEL_NOTICE,
     # Cancelling and the approval/window edits are operational: none of them makes anything
     # new run. An approval DECIDES what a later run may install, which is why it is recorded

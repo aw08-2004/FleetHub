@@ -997,6 +997,25 @@ SECTIONS = ("computer", "hub", "data", "metrics", "fleet", "deploy", "backup", "
 # allow-list at the point of use, so this can never become a general settings-write path.
 BACKUP_SETTING_KEYS = tuple(s.key for s in REGISTRY if s.section == "backup")
 
+# The same arrangement for the Packages page and `deploy_packages`. Before hub 1.194.0 these
+# four knobs had no editor ANYWHERE: settings.js leaves `deploy` off the Settings page because
+# "it is edited on its own page", and the Packages page never grew one -- so the upload cap
+# an operator hit first (512 MB) could only be changed by POSTing to /api/settings by hand.
+# Derived from the registry for the reason BACKUP_SETTING_KEYS is: a new deploy.* key shows
+# up on the Packages page, and is writable there, with no second list to forget.
+DEPLOY_SETTING_KEYS = tuple(s.key for s in REGISTRY if s.section == "deploy")
+
+
+def section_schema(db_path, name, lang=None):
+    """One section of schema(), or None if it has no fields. For a page that edits its own
+    section (Packages, Backups) and must render the same words, bounds and defaults the
+    Settings page would -- built from schema() rather than beside it, so the two can never
+    disagree about a label or a maximum."""
+    for section in schema(db_path, lang)["sections"]:
+        if section["name"] == name:
+            return section
+    return None
+
 
 # ---------------------------------------------------------------- storage
 

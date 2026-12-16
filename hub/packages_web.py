@@ -198,6 +198,88 @@ def create_packages_blueprint(db_path, log_dir, login_required, access, hub_url=
             },
         }), 200
 
+    # ---------------- Console: deploy settings ----------------
+    #
+    # The `deploy.*` settings (upload cap, retry defaults, scheduler cadence), edited from
+    # the Packages page's Settings tab. Gated on `deploy_packages`, not `manage_settings`,
+    # by the argument backups_web.update_schedule makes for `manage_backups`: choosing how
+    # large an installer may be and how often a failed push retries IS deploying packages,
+    # and the broad grant reaches hub.auto_update and every retention window. Rejected:
+    #
+    #   * Adding a `deploy` tab to the Settings page instead. That needs `manage_settings`,
+    #     so the operator who actually hits the 512 MB wall usually could not use it -- and
+    #     it splits the knob from the upload that runs into it.
+    #   * A new `manage_deploy_settings` capability. Nothing these four keys do is worse
+    #     than what `deploy_packages` already allows (it runs code as SYSTEM on every
+    #     machine in scope); a finer grant here would protect nothing.
+    #
+    # Writes go through settings.DEPLOY_SETTING_KEYS, an explicit allow-list, so this can
+    # never become a general settings-write endpoint the way a `deploy.` prefix test could.
+    def _deploy_section():
+        return settings.section_schema(db_path, "deploy", _lang())
+
+    def _audit_deploy_changes(before, after, action):
+        for key, value in after.items():
+            if before.get(key) != value:
+                fleet.audit(db_path, _current_email(), action, key,
+                            {"from": before.get(key), "to": value},
+                            level=fleet.LEVEL_NOTICE)
+
+    @bp.route("/api/packages/settings", methods=["GET"])
+    @login_required
+    @can_deploy
+    def get_deploy_settings():
+        return jsonify({"section": _deploy_section()}), 200
+
+    @bp.route("/api/packages/settings", methods=["PUT"])
+    @login_required
+    @can_deploy
+    def update_deploy_settings():
+        """Write `deploy.*` keys. Body `{"updates": {key: value}}` -- the same shape as
+        POST /api/settings, so a caller that knows one knows the other.
+
+        All-or-nothing, inherited from settings.set_many: one out-of-range value rejects
+        the batch and nothing is written. silent=True, never force=True -- the JSON
+        content type is the CSRF guard (module docstring).
+        """
+        data = request.get_json(silent=True) or {}
+        updates = data.get("updates")
+        if not isinstance(updates, dict):
+            return jsonify({"error": "updates must be an object of key -> value"}), 400
+        unknown = sorted(k for k in updates if k not in settings.DEPLOY_SETTING_KEYS)
+        if unknown:
+            return jsonify({"error": f"Not a deploy setting: {unknown[0]}"}), 400
+        if not updates:
+            return jsonify({"error": "Nothing to update."}), 400
+        before = settings.as_dict(db_path)
+        try:
+            applied = settings.set_many(db_path, updates, updated_by=_current_email())
+        except ValueError as e:
+            return refusals.refuse(e)
+        _audit_deploy_changes(before, applied, "deploy_settings_update")
+        return jsonify({"section": _deploy_section()}), 200
+
+    @bp.route("/api/packages/settings/reset", methods=["POST"])
+    @login_required
+    @can_deploy
+    def reset_deploy_settings():
+        """Drop the override for `keys`, so they fall back to the shipped default. A reset
+        rather than a write of the default value: a stored row that merely equals today's
+        default would pin the hub to it when a later release changes the default."""
+        data = request.get_json(silent=True) or {}
+        keys = data.get("keys")
+        if not isinstance(keys, list):
+            return jsonify({"error": "keys must be a list"}), 400
+        unknown = sorted(str(k) for k in keys if k not in settings.DEPLOY_SETTING_KEYS)
+        if unknown:
+            return jsonify({"error": f"Not a deploy setting: {unknown[0]}"}), 400
+        before = settings.as_dict(db_path)
+        removed = settings.reset(db_path, keys, updated_by=_current_email())
+        after = settings.as_dict(db_path)
+        _audit_deploy_changes(before, {k: after[k] for k in removed if k in after},
+                              "deploy_settings_reset")
+        return jsonify({"section": _deploy_section()}), 200
+
     @bp.route("/api/packages/conditions/preview", methods=["POST"])
     @login_required
     @can_deploy

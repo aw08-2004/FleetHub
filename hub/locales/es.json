@@ -2050,6 +2050,11 @@
     "views_nav": "Vistas de paquetes",
     "tab_packages": "Paquetes",
     "tab_deployments": "Despliegues",
+    "tab_settings": "Configuración",
+    "settings": {
+      "intro": "Límites y valores predeterminados de reintento para todos los paquetes y despliegues. Un valor se guarda al salir de su casilla.",
+      "range": "Permitido: de {min} a {max}"
+    },
     "empty": "Todavía no hay paquetes definidos.",
     "empty_hint": "Un paquete es un instalador más cómo ejecutarlo en silencio y cómo saber que funcionó.",
     "col": {

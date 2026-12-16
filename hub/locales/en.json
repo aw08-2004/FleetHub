@@ -2137,6 +2137,11 @@
     "views_nav": "Package views",
     "tab_packages": "Packages",
     "tab_deployments": "Deployments",
+    "tab_settings": "Settings",
+    "settings": {
+      "intro": "Limits and retry defaults for every package and deployment. A value saves when you leave its box.",
+      "range": "Allowed: {min} to {max}"
+    },
     "empty": "No packages defined yet.",
     "empty_hint": "A package is an installer plus how to run it silently and how to tell it worked.",
     "col": {
