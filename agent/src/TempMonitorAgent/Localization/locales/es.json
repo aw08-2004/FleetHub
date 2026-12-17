@@ -1,0 +1,111 @@
+{
+  "_comment": [
+    "Español. Mirrors en.json key for key -- a key missing here falls back to the English",
+    "string. Placeholders ({name}) must match en.json exactly; tests/test_agent_i18n.py fails",
+    "if one is dropped. Formal address (usted), as on a company PC."
+  ],
+  "language": {
+    "name": "Español",
+    "menu": "Idioma",
+    "automatic": "Igual que Windows"
+  },
+  "format": {
+    "when": "dd/MM HH:mm"
+  },
+  "tray": {
+    "report": "Informar de un problema...",
+    "my_tickets": "Mis tickets",
+    "tooltip_report": "Soporte de TI -- informar de un problema",
+    "tooltip_tickets": "Soporte de TI -- mis tickets",
+    "replied_one": "TI respondió: {subject}",
+    "replied_many": "TI respondió a {count} de sus tickets"
+  },
+  "ticket": {
+    "title": "Informar de un problema a TI",
+    "what": "¿Qué ocurre?",
+    "what_placeholder": "Por ejemplo: Outlook no se abre",
+    "more": "Cuéntenos más (opcional)",
+    "more_placeholder": "¿Qué estaba haciendo cuando ocurrió? ¿Pasa siempre?",
+    "urgency": "¿Qué tan urgente es?",
+    "urgency_low": "Baja -- cuando puedan",
+    "urgency_normal": "Normal -- me está estorbando",
+    "urgency_high": "Alta -- no puedo hacer parte de mi trabajo",
+    "urgency_critical": "Crítica -- no puedo trabajar en absoluto",
+    "due": "Lo necesito resuelto antes de",
+    "no_screens": "No se pudo tomar ninguna captura de pantalla -- describa lo que ve.",
+    "screens": "Capturas de pantalla tomadas ahora -- desmarque las que no quiera enviar",
+    "send_screen": "Enviar {screen}",
+    "screen_only": "su pantalla",
+    "screen_numbered": "la pantalla {number}",
+    "screen_numbered_main": "la pantalla {number} (principal)",
+    "send": "Enviar a TI",
+    "cancel": "Cancelar",
+    "subject_missing": "Indique en pocas palabras qué ocurre.",
+    "sending": "Enviando...",
+    "sent_title": "Ticket enviado",
+    "sent": "Gracias -- TI ya tiene su ticket (número {id}). Verá la respuesta en «Mis tickets», en el menú de este icono.",
+    "screens_lost": "{missing} de sus capturas de pantalla no se pudieron enviar. El ticket sí llegó.",
+    "error": {
+      "no_agent": "No se pudo entregar el ticket al agente de este equipo. Su ticket NO se envió -- inténtelo de nuevo o llame a TI.",
+      "domain_only": "Su soporte de TI solo acepta tickets de cuentas de dominio.",
+      "too_many": "Ha enviado varios tickets en los últimos minutos. Espere un poco antes de enviar otro.",
+      "unreachable": "No se pudo contactar con el soporte de TI. Su ticket NO se envió -- inténtelo de nuevo en unos minutos o llame a TI.",
+      "refused": "El soporte de TI no aceptó este ticket."
+    }
+  },
+  "tickets": {
+    "title": "Mis tickets de TI",
+    "col_ticket": "Ticket",
+    "col_subject": "Qué ocurre",
+    "col_status": "Estado",
+    "col_changed": "Último cambio",
+    "answer_placeholder": "Responder al soporte de TI...",
+    "send_reply": "Enviar respuesta",
+    "refresh": "Actualizar",
+    "none": "No tiene tickets desde este equipo. Use «Informar de un problema» en el menú de este icono.",
+    "opened": "Abierto el {when} -- {status}",
+    "no_answer": "TI todavía no ha respondido.",
+    "from_it": "TI",
+    "from_you": "Usted",
+    "message_header": "{who}, {when}:",
+    "closed_note": "Este ticket está cerrado. Si el problema vuelve, infórmelo de nuevo.",
+    "sending": "Enviando...",
+    "sent": "Enviado.",
+    "status": {
+      "new": "Recibido",
+      "open": "En revisión",
+      "waiting": "Esperando su respuesta",
+      "resolved": "Resuelto",
+      "closed": "Cerrado"
+    },
+    "error": {
+      "no_agent": "No se pudo enviar su respuesta. Inténtelo de nuevo.",
+      "empty": "Escriba primero una respuesta.",
+      "too_many": "Ha enviado muchas respuestas en los últimos minutos. Espere un poco o llame a TI.",
+      "unreachable": "No se pudo contactar con el soporte de TI. Su respuesta NO se envió.",
+      "closed": "Este ticket está cerrado. Abra uno nuevo.",
+      "refused": "El soporte de TI no aceptó esta respuesta."
+    }
+  },
+  "remote": {
+    "title": "Solicitud de asistencia remota",
+    "someone": "Un técnico de TI",
+    "wants": "quiere ver y controlar este equipo.",
+    "this_computer": "ESTE EQUIPO",
+    "allow": "Permitir",
+    "deny": "Denegar",
+    "denied_in": {
+      "one": "Se denegará automáticamente en {count} segundo",
+      "other": "Se denegará automáticamente en {count} segundos"
+    },
+    "fallback": "{who} solicita ver y controlar este equipo ({machine}).\n\n¿Desea permitir esta sesión remota?\n\n(Si no responde en {seconds} segundos, la solicitud se denegará.)",
+    "recording": "Grabando la pantalla"
+  },
+  "message": {
+    "ok": "Aceptar",
+    "closes_in": {
+      "one": "Este mensaje se cerrará en {count} segundo.",
+      "other": "Este mensaje se cerrará en {count} segundos."
+    }
+  }
+}

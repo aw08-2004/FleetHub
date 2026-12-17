@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using TempMonitorAgent.Localization;
 
 namespace TempMonitorAgent.Remote;
 
@@ -65,7 +66,7 @@ public static class ConsentBanner
     /// <see cref="RequestConsentAsync"/>.</summary>
     public static bool RequestConsent(string machine, string operatorEmail, int timeoutSeconds = DefaultTimeoutSeconds)
     {
-        var who = string.IsNullOrWhiteSpace(operatorEmail) ? "An IT operator" : operatorEmail;
+        var who = string.IsNullOrWhiteSpace(operatorEmail) ? AgentText.Current.T("remote.someone") : operatorEmail;
         try
         {
             InitialiseUi();
@@ -96,14 +97,13 @@ public static class ConsentBanner
     /// <see cref="ConsentDialog"/>. Same fail-closed contract.</summary>
     private static bool RequestConsentFallback(string machine, string who, int timeoutSeconds)
     {
-        var text =
-            $"{who} is requesting to view and control this computer ({machine}).\n\n" +
-            "Do you want to allow this remote session?\n\n" +
-            $"(If you do not respond within {timeoutSeconds} seconds, the request is denied.)";
+        var words = AgentText.Current;
+        var text = words.T("remote.fallback",
+                           ("who", who), ("machine", machine), ("seconds", timeoutSeconds));
         try
         {
             int result = MessageBoxTimeoutW(
-                IntPtr.Zero, text, "Remote support request",
+                IntPtr.Zero, text, words.T("remote.title"),
                 MB_YESNO | MB_ICONQUESTION | MB_SYSTEMMODAL | MB_TOPMOST | MB_SETFOREGROUND,
                 0, (uint)(timeoutSeconds * 1000));
             return result == IDYES;

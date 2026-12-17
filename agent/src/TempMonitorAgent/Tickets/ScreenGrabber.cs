@@ -64,9 +64,14 @@ public static class ScreenGrabber
                     TrayLog.Write($"Screen {i + 1} could not be made small enough to send.");
                     continue;
                 }
-                var label = "Your screen";
+                // A phrase that reads inside "Send {screen}" in the person's language, which is
+                // why it is not capitalised or lowercased here: German capitalises the noun.
+                var words = Localization.AgentText.Current;
+                var label = words.T("ticket.screen_only");
                 if (screens.Length > 1)
-                    label = $"Screen {i + 1}" + (screen.Primary ? " (main)" : "");
+                    label = screen.Primary
+                        ? words.T("ticket.screen_numbered_main", ("number", i + 1))
+                        : words.T("ticket.screen_numbered", ("number", i + 1));
                 result.Add(new CapturedScreen(label, screen.Primary, jpeg, Scale(full, PreviewEdge)));
             }
             catch (Exception e) when (e is ArgumentException or System.ComponentModel.Win32Exception

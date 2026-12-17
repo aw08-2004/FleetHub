@@ -1,0 +1,114 @@
+{
+  "_comment": [
+    "English. The schema for the other catalogs: a key that is not here does not exist, and a",
+    "key missing from another language shows this string instead. Same format as the hub's",
+    "hub/locales/*.json. Add a key in de.json and es.json in the same change, with the same",
+    "{placeholders}; tests/test_agent_i18n.py fails otherwise. format.when is a .NET date",
+    "format, not a sentence: InvariantGlobalization keeps day and month NAMES English, so the",
+    "other languages use numbers."
+  ],
+  "language": {
+    "name": "English",
+    "menu": "Language",
+    "automatic": "Same as Windows"
+  },
+  "format": {
+    "when": "ddd d MMM HH:mm"
+  },
+  "tray": {
+    "report": "Report a problem...",
+    "my_tickets": "My tickets",
+    "tooltip_report": "IT helpdesk -- report a problem",
+    "tooltip_tickets": "IT helpdesk -- my tickets",
+    "replied_one": "IT replied: {subject}",
+    "replied_many": "IT replied to {count} of your tickets"
+  },
+  "ticket": {
+    "title": "Report a problem to IT",
+    "what": "What is wrong?",
+    "what_placeholder": "For example: Outlook will not open",
+    "more": "Tell us more (optional)",
+    "more_placeholder": "What were you doing when it happened? Does it happen every time?",
+    "urgency": "How urgent is it?",
+    "urgency_low": "Low -- whenever you get to it",
+    "urgency_normal": "Normal -- it is getting in my way",
+    "urgency_high": "High -- I cannot do part of my job",
+    "urgency_critical": "Critical -- I cannot work at all",
+    "due": "I need it fixed by",
+    "no_screens": "No screenshot could be taken -- describe what you see instead.",
+    "screens": "Screenshots taken just now -- untick any you do not want to send",
+    "send_screen": "Send {screen}",
+    "screen_only": "your screen",
+    "screen_numbered": "screen {number}",
+    "screen_numbered_main": "screen {number} (main)",
+    "send": "Send to IT",
+    "cancel": "Cancel",
+    "subject_missing": "Please say in a few words what is wrong.",
+    "sending": "Sending...",
+    "sent_title": "Ticket sent",
+    "sent": "Thank you -- IT has your ticket (number {id}). You will see their answer under \"My tickets\" in this icon's menu.",
+    "screens_lost": "{missing} of your screenshots could not be sent. The ticket itself arrived.",
+    "error": {
+      "no_agent": "The ticket could not be handed to the agent on this PC. Your ticket was NOT sent -- please try again, or call IT.",
+      "domain_only": "Your helpdesk only takes tickets from domain accounts.",
+      "too_many": "You have sent several tickets in the last few minutes. Please wait a little before sending another.",
+      "unreachable": "The helpdesk could not be reached. Your ticket was NOT sent -- please try again in a few minutes, or call IT.",
+      "refused": "The helpdesk did not accept this ticket."
+    }
+  },
+  "tickets": {
+    "title": "My IT tickets",
+    "col_ticket": "Ticket",
+    "col_subject": "What is wrong",
+    "col_status": "Status",
+    "col_changed": "Last change",
+    "answer_placeholder": "Answer the helpdesk...",
+    "send_reply": "Send reply",
+    "refresh": "Refresh",
+    "none": "You have no tickets from this PC. Use \"Report a problem\" in this icon's menu.",
+    "opened": "Opened {when} -- {status}",
+    "no_answer": "No answer from IT yet.",
+    "from_it": "IT",
+    "from_you": "You",
+    "message_header": "{who}, {when}:",
+    "closed_note": "This ticket is closed. If the problem is back, please report it again.",
+    "sending": "Sending...",
+    "sent": "Sent.",
+    "status": {
+      "new": "Received",
+      "open": "Being looked at",
+      "waiting": "Waiting for you",
+      "resolved": "Solved",
+      "closed": "Closed"
+    },
+    "error": {
+      "no_agent": "Your reply could not be sent. Please try again.",
+      "empty": "Please write a reply first.",
+      "too_many": "You have sent a lot of replies in the last few minutes. Please wait a little, or call IT.",
+      "unreachable": "The helpdesk could not be reached. Your reply was NOT sent.",
+      "closed": "This ticket is closed. Please open a new one.",
+      "refused": "The helpdesk did not accept this reply."
+    }
+  },
+  "remote": {
+    "title": "Remote support request",
+    "someone": "An IT operator",
+    "wants": "wants to view and control this computer.",
+    "this_computer": "THIS COMPUTER",
+    "allow": "Allow",
+    "deny": "Deny",
+    "denied_in": {
+      "one": "Denied automatically in {count} second",
+      "other": "Denied automatically in {count} seconds"
+    },
+    "fallback": "{who} is requesting to view and control this computer ({machine}).\n\nDo you want to allow this remote session?\n\n(If you do not respond within {seconds} seconds, the request is denied.)",
+    "recording": "Recording Screen"
+  },
+  "message": {
+    "ok": "OK",
+    "closes_in": {
+      "one": "This message closes in {count} second.",
+      "other": "This message closes in {count} seconds."
+    }
+  }
+}

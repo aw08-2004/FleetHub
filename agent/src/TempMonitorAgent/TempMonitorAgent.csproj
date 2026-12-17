@@ -111,6 +111,18 @@
     <InternalsVisibleTo Include="TempMonitorAgent.Tests" />
   </ItemGroup>
 
+  <!-- The words on the end user's screen, one JSON catalog per language (roadmap #7, agent
+       half; see Localization/AgentText.cs). Embedded in the exe rather than shipped beside it,
+       because self-update swaps exactly one file: a catalog next to the exe would be a second
+       file to ship, and a stale one would show old words with nothing to say so. The logical
+       name is what AgentText lists languages by, so adding a language is adding its file.
+       Removed from Content and None first so the Worker SDK does not also copy them out. -->
+  <ItemGroup>
+    <Content Remove="Localization\locales\*.json" />
+    <None Remove="Localization\locales\*.json" />
+    <EmbeddedResource Include="Localization\locales\*.json" LogicalName="FleetHub.Locale.%(Filename).json" />
+  </ItemGroup>
+
   <!-- The update-pin rule (roadmap #21), one file linked into all three agents so a pin
        cannot mean something different on one platform. See agent-shared/UpdatePins.cs. -->
   <ItemGroup>

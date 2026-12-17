@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using TempMonitorAgent.Localization;
 
 namespace TempMonitorAgent.Remote;
 
@@ -443,7 +444,9 @@ public sealed class RecordingBadge : IDisposable
     /// <summary>The badge itself: a red, rounded pill reading "Recording Screen".</summary>
     private sealed class BadgeForm : Form
     {
-        private const string Caption = "Recording Screen";
+        // In the person's language, read once when the helper started (Program.cs): the
+        // badge is for the person at the desk, not for the operator recording them.
+        private static string Caption => AgentText.Current.T("remote.recording");
         private const int EdgeMargin = 12;
         private const int ReassertMs = 2000;
 
