@@ -18,6 +18,8 @@ namespace TempMonitorAgent.Tickets;
 internal sealed class MyTicketsForm : Form
 {
     private const string StatusKey = "status";
+    // Both the hub's status for a closed ticket and the service's code for a reply to one.
+    private const string Closed = "closed";
     private readonly Func<Task> _refresh;
     private readonly Func<long, string, Task<JsonObject?>> _reply;
     private readonly ListView _list;
@@ -113,7 +115,7 @@ internal sealed class MyTicketsForm : Form
     private void ShowSelected()
     {
         var ticket = Selected();
-        _send.Enabled = ticket is not null && Str(ticket, StatusKey) != "closed";
+        _send.Enabled = ticket is not null && Str(ticket, StatusKey) != Closed;
         _answer.Enabled = _send.Enabled;
         if (ticket is null) return;
         var text = new StringBuilder();
@@ -131,7 +133,7 @@ internal sealed class MyTicketsForm : Form
                 .Append(Str(message, "body").Replace("\r\n", "\n").Replace("\n", "\r\n"))
                 .Append("\r\n\r\n");
         }
-        if (Str(ticket, StatusKey) == "closed")
+        if (Str(ticket, StatusKey) == Closed)
             text.Append(_words.T("tickets.closed_note"));
         _thread.Text = text.ToString();
         _thread.SelectionStart = _thread.TextLength;
@@ -178,7 +180,7 @@ internal sealed class MyTicketsForm : Form
             "invalid" => words.T("tickets.error.empty"),
             "rate_limited" => words.T("tickets.error.too_many"),
             "unreachable" => words.T("tickets.error.unreachable"),
-            "closed" => words.T("tickets.error.closed"),
+            Closed => words.T("tickets.error.closed"),
             _ when words.Language == AgentText.DefaultLanguage && answer["error"] is { } english
                 => english.ToString(),
             _ => words.T("tickets.error.refused"),
@@ -191,7 +193,7 @@ internal sealed class MyTicketsForm : Form
         "open" => words.T("tickets.status.open"),
         "waiting" => words.T("tickets.status.waiting"),
         "resolved" => words.T("tickets.status.resolved"),
-        "closed" => words.T("tickets.status.closed"),
+        Closed => words.T("tickets.status.closed"),
         _ => status,
     };
 

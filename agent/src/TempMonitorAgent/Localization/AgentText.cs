@@ -50,7 +50,9 @@ public sealed class AgentText
     /// <summary>The LogicalName prefix the csproj gives each embedded catalog.</summary>
     internal const string ResourcePrefix = "FleetHub.Locale.";
 
-    private static readonly Regex Placeholder = new(@"\{(\w+)\}", RegexOptions.CultureInvariant);
+    private static readonly Regex Placeholder =
+        new(@"\{(\w+)\}", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+    private static readonly char[] SubtagSeparators = ['-', '_'];
     private static readonly ConcurrentDictionary<string, AgentText> Cache = new(StringComparer.Ordinal);
     private static readonly Lazy<IReadOnlyList<(string Code, string Name)>> AllLanguages = new(ListLanguages);
     private static volatile AgentText? _current;
@@ -111,7 +113,7 @@ public sealed class AgentText
     internal static string? PrimarySubtag(string? tag)
     {
         if (string.IsNullOrWhiteSpace(tag)) return null;
-        var primary = tag.Trim().Split('-', '_')[0].ToLowerInvariant();
+        var primary = tag.Trim().Split(SubtagSeparators)[0].ToLowerInvariant();
         return primary.Length == 0 ? null : primary;
     }
 
@@ -136,12 +138,21 @@ public sealed class AgentText
     {
         if (!_strings.TryGetValue(key, out var text)) return key;
         if (args.Length == 0) return text;
-        return Placeholder.Replace(text, m =>
+        try
         {
-            foreach (var (name, value) in args)
-                if (name == m.Groups[1].Value) return value?.ToString() ?? "";
-            return m.Value;
-        });
+            return Placeholder.Replace(text, m =>
+            {
+                foreach (var (name, value) in args)
+                    if (name == m.Groups[1].Value) return value?.ToString() ?? "";
+                return m.Value;
+            });
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // Cannot happen on a catalog string this short; if it ever does, a sentence with
+            // its placeholders showing beats a window that throws.
+            return text;
+        }
     }
 
     /// <summary>One/other, split at exactly 1, with <c>{count}</c> filled in. Correct for
