@@ -57,7 +57,9 @@ public static class AgentLanguage
     {
         try
         {
-            var sid = SessionUserSid((uint)Process.GetCurrentProcess().SessionId);
+            uint session;
+            using (var self = Process.GetCurrentProcess()) session = (uint)self.SessionId;
+            var sid = SessionUserSid(session);
             using var hive = sid is null ? null : Registry.Users.OpenSubKey(sid);
             var choice = hive is null ? null : ReadChoice(hive);
             IReadOnlyList<string> windows = hive is null ? [] : HiveUiLanguages(hive);

@@ -95,7 +95,8 @@ public class AgentTextTests
         var other = AgentText.Read(language);
         var missing = english.Keys.Where(k => !other.ContainsKey(k)).ToArray();
         Assert.Empty(missing);
-        Assert.Empty(other.Keys.Where(k => !english.ContainsKey(k)));
+        var extra = other.Keys.Where(k => !english.ContainsKey(k)).ToArray();
+        Assert.Empty(extra);
     }
 
     [Fact]
