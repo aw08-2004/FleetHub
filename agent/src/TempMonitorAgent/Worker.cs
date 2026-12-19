@@ -214,7 +214,15 @@ public sealed class Worker : BackgroundService
                     ct);
 
                 if (includeSensors) lastSensor = now;
-                if (includeUptime) lastUptime = now;
+                // **Uptime counts as sent only once the hub took it** (issue #237). The first
+                // tick after a restart often runs before the network is up; that report is
+                // buffered, and a buffered report reaches the hub later as a backfill, which
+                // never updates the live uptime. Advancing the clock anyway left the hub on the
+                // boot time from BEFORE the restart for the next ten minutes -- long enough for
+                // a "restart your PC" rule to fire on a PC that just restarted. Retrying costs
+                // one number in the next report.
+                if (includeUptime && result is { Sent: true, StatusCode: >= 200 and < 300 })
+                    lastUptime = now;
 
                 // A report the HUB ACCEPTED is one of the two things that prove an
                 // updated build works rather than merely starts, so it retires the

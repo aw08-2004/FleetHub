@@ -129,6 +129,20 @@ over the stable one. A box that fails stays open with what went wrong written ne
 the fix is a PR into `main` like anything else. The boxes below from before 2026-11-24 are owed
 on the production hub (or the named agent), as each send note says.
 
+### Uptime after a restart   ·   hub 1.194.1 + Windows agent (next release, unreleased)
+
+Issue #237. Test hub, with a rule on `sys.uptime_days > 7` (or the existing restart rule):
+- [ ] On a PC up for more than 7 days, restart it. Within ten minutes of it reporting again,
+  the rule's preview for that PC shows an uptime under a day, matching Task Manager and the
+  machine page, and the rule does not fire on it.
+- [ ] Restart the hub, then preview the same rule again: it still shows the short uptime (the saved
+  value), not the one from before the PC's restart.
+- [ ] Machine report with the uptime column: the PC shows an uptime, not an empty cell.
+
+Beta PCs, after the next Windows agent release:
+- [ ] Restart a PC with its network cable out, plug it in after a minute: the machine page
+  shows the new uptime with the first report, not ten minutes later.
+
 ### The agent follows the PC's language   ·   Windows agent (next MINOR, unreleased)
 
 Beta PCs, with the ticket tray switched on:
