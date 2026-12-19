@@ -180,7 +180,7 @@ if _env_acl_note:
 # the beta branch, which this once counted from, was retired on 2026-11-24).
 # Restart the hub service after; it is shown in the dashboard header so a stale/un-restarted
 # deployment is obvious at a glance.
-HUB_VERSION = "1.194.0"
+HUB_VERSION = "1.194.1"
 CHECK_INTERVAL = 5
 SPIKE_THRESHOLD = 10
 LHM_URL = "http://localhost:8085/data.json"
@@ -309,6 +309,12 @@ LOCAL_MACHINE = socket.gethostname()
 # couple of missed reports without flapping -- keep that in mind before setting it low.
 
 latest_uptime = {}
+# When each machine last booted, as an epoch second, from its newest uptime report -- the
+# in-memory twin of machine_info.boot_epoch (see persist_live_status), kept under the same
+# lock. The rules engine reads this one first (resolve_rule_vars): the DB column is written
+# by a throttled mirror, and a rule that sees a boot time from before the last restart tells
+# the person "up for 15.6 days" forty minutes after they restarted (issue #237).
+latest_boot_epoch = {}
 latest_uptime_lock = threading.Lock()
 
 def get_uptime_seconds():
@@ -320,8 +326,16 @@ def get_uptime_seconds():
 def set_latest_uptime(machine, uptime_seconds):
     if uptime_seconds is None:
         return
+    machine_name = str(machine).strip()
     with latest_uptime_lock:
-        latest_uptime[str(machine).strip()] = int(uptime_seconds)
+        latest_uptime[machine_name] = int(uptime_seconds)
+        latest_boot_epoch[machine_name] = int(time.time() - int(uptime_seconds))
+
+def get_latest_boot_epoch(machine):
+    """This process's freshest boot time for `machine`, or None when it has not reported an
+    uptime since the hub started -- the rules engine then falls back to the DB column."""
+    with latest_uptime_lock:
+        return latest_boot_epoch.get(str(machine).strip())
 
 def get_latest_uptime(machine):
     machine_name = str(machine).strip()
@@ -3808,14 +3822,21 @@ def persist_live_status(machine, temp, uptime_seconds):
     now = time.time()
     with _last_live_status_persist_lock:
         last = _last_live_status_persist.get(machine_name, 0)
-        if now - last < LIVE_STATUS_PERSIST_INTERVAL_SECONDS:
+        # **A report that carries an uptime is never throttled** (issue #237). The agent
+        # sends uptime once every 600s among reports every 5s, so the old blanket throttle
+        # dropped roughly five uptime reports in six -- and since the reports in between
+        # carry none, boot_epoch could stay at the boot BEFORE a restart for an hour or
+        # more, and a "restart your PC" rule kept firing on a machine that just had.
+        # Writing those few extra rows costs one write per machine per ten minutes.
+        if uptime_seconds is None and now - last < LIVE_STATUS_PERSIST_INTERVAL_SECONDS:
             return
         _last_live_status_persist[machine_name] = now
 
     # Turn elapsed-seconds into a fixed boot time, so uptime keeps advancing between the
-    # agent's ten-minutely uptime reports instead of sitting stale. COALESCE on the way in:
-    # most reports carry no uptime at all (the agent sends it every 600s, not every 5s), and
-    # those must not blank a boot time we already know.
+    # agent's ten-minutely uptime reports instead of sitting stale. COALESCE on the way in,
+    # for both columns: most reports carry no uptime at all (the agent sends it every 600s,
+    # not every 5s), and those must not blank an uptime or a boot time we already know --
+    # last_uptime_seconds is what get_latest_uptime serves right after a hub restart.
     boot_epoch = int(now - uptime_seconds) if uptime_seconds is not None else None
 
     with get_db_conn() as conn:
@@ -3826,7 +3847,8 @@ def persist_live_status(machine, temp, uptime_seconds):
             VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(machine) DO UPDATE SET
                 last_temp = excluded.last_temp,
-                last_uptime_seconds = excluded.last_uptime_seconds,
+                last_uptime_seconds = COALESCE(excluded.last_uptime_seconds,
+                                               machine_info.last_uptime_seconds),
                 boot_epoch = COALESCE(excluded.boot_epoch, machine_info.boot_epoch),
                 updated_at = excluded.updated_at
             """,
@@ -5288,6 +5310,9 @@ def resolve_rule_vars(machine, now=None):
     live = {
         "temp": get_latest_temp(machine),
         "uptime_seconds": get_latest_uptime(machine),
+        # Ahead of the DB's boot_epoch, which only moves when a throttled mirror write
+        # happens to carry an uptime: a stale one there is a restart the rule never sees.
+        "boot_epoch": get_latest_boot_epoch(machine),
     }
     return rules.resolve_machine_vars(
         DB_PATH, machine, now=now, diagnostics=diagnostics, live=live,
