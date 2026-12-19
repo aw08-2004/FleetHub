@@ -7,6 +7,7 @@ using TempMonitorAgent.Fleet.Executors;
 using TempMonitorAgent.Fleet.Shell;
 using FleetHub.Shared.Pty;
 using TempMonitorAgent.Files;
+using TempMonitorAgent.Localization;
 using TempMonitorAgent.Network;
 using TempMonitorAgent.Remote;
 using TempMonitorAgent.State;
@@ -20,21 +21,34 @@ using TempMonitorAgent.Watchdog;
 // --remote-helper <session-file> into the interactive desktop. That process is not a service
 // -- it must not build the Windows Service host or start the telemetry loop -- so branch to
 // the helper before anything else touches the service's logger or host.
+//
+// Every process below that puts a window in front of a person picks its language first
+// (Localization/AgentLanguage): the helpers run as SYSTEM, so they read the session USER's
+// choice and Windows language, not SYSTEM's.
 if (RemoteHelper.TryGetSessionFileArg(args) is { } remoteSessionFile)
+{
+    AgentLanguage.UseSessionUserLanguage();
     return RemoteHelper.Run(remoteSessionFile);
+}
 
 // A rule's message to the person at the PC. Same shape and same reason as the remote helper
 // above: session 0 has no desktop, so a dialog created there is created onto nothing. The
 // service session-injects this binary with --show-message <request-file>; this process shows
 // the dialog and writes the answer beside the request.
 if (MessageHelper.TryGetRequestFileArg(args) is { } messageRequestFile)
+{
+    AgentLanguage.UseSessionUserLanguage();
     return MessageHelper.Run(messageRequestFile);
+}
 
 // The ticket tray (roadmap #31). Started by the service AS THE SIGNED-IN USER, not injected,
 // and it lives for the whole session -- see Tickets/TrayApp. Branched here, before the logger
 // and the %ProgramData% hardening below, because a user can write neither and must not.
 if (TrayApp.IsTrayLaunch(args))
+{
+    AgentLanguage.UseCurrentUserLanguage();
     return TrayApp.Run();
+}
 
 // Standalone capture+encode self-test (roadmap #2, phase 2): writes an Annex-B .h264 file so
 // the DXGI/GDI capture and H.264 encoder can be validated on real hardware with no hub.

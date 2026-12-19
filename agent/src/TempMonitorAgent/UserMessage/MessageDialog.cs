@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Diagnostics;
 using System.Windows.Forms;
+using TempMonitorAgent.Localization;
 
 namespace TempMonitorAgent.UserMessage;
 
@@ -90,7 +91,7 @@ internal sealed class MessageDialog : Form
         int right = 460 - Pad;
         var buttons = request.Buttons.Count > 0
             ? request.Buttons
-            : new List<MessageButton> { new() { Id = MessageOutcomes.Ok, Label = "OK" } };
+            : new List<MessageButton> { new() { Id = MessageOutcomes.Ok, Label = AgentText.Current.T("message.ok") } };
 
         Button? defaultButton = null;
         foreach (var spec in Enumerable.Reverse(buttons))
@@ -181,9 +182,7 @@ internal sealed class MessageDialog : Form
     {
         if (_countdown is null) return;
         int left = Math.Max(0, (int)Math.Ceiling((_timeoutMs - _elapsed.ElapsedMilliseconds) / 1000.0));
-        _countdown.Text = left == 1
-            ? "This message closes in 1 second."
-            : $"This message closes in {left} seconds.";
+        _countdown.Text = AgentText.Current.Plural("message.closes_in", left);
     }
 
     private void Finish(string outcome)

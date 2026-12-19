@@ -129,6 +129,18 @@ over the stable one. A box that fails stays open with what went wrong written ne
 the fix is a PR into `main` like anything else. The boxes below from before 2026-11-24 are owed
 on the production hub (or the named agent), as each send note says.
 
+### The agent follows the PC's language   ·   Windows agent (next MINOR, unreleased)
+
+Beta PCs, with the ticket tray switched on:
+- [ ] On a PC whose Windows display language is German, the tray menu, *Report a problem* and
+  *My tickets* windows are in German, and a ticket still arrives on the hub with its urgency.
+- [ ] Start a remote session to that PC: the consent prompt, its countdown and the *Recording
+  Screen* badge are in German. A message with a timeout counts down in German.
+- [ ] *Language* → *Español* in the tray menu: the menu changes at once, the next ticket window
+  and the next consent prompt are in Spanish, and both survive signing out and back in.
+- [ ] *Language* → *Same as Windows* brings German back.
+- [ ] On a PC set to a language the hub does not speak (French, say), everything is in English.
+
 ### Deploy settings on the Packages page   ·   hub 1.194.0
 
 Test hub, signed in as an operator who can deploy packages but has no settings permission:
@@ -4263,6 +4275,24 @@ rather than a backlog — a new string goes in `en.json` first (the schema), and
 `tests/test_i18n.py` names it as untranslated in `es`/`de` until someone fills it in. The
 one real limitation is unchanged: `plural()` implements one/other only, so a fourth
 language with more forms needs a rule table, not just a catalog.
+
+**The Windows agent's own windows (next agent MINOR, unreleased).** The tray, the ticket
+windows, the consent prompt, the recording badge and the message countdown follow the
+signed-in person's Windows display language, fall back to English, and can be switched from
+the tray's *Language* menu. Catalogs are `agent/.../Localization/locales/{en,es,de}.json`,
+same shape as the hub's, embedded in the exe.
+
+- **Embedded JSON, not `.resx` satellites.** The agent is one self-updating file; satellite
+  assemblies are extra files beside it that a self-update would have to carry and could leave
+  stale. And `InvariantGlobalization` is on, so .NET cannot tell us the language anyway.
+- **The person's choice, not a hub setting per machine.** The ask was "the language the
+  computer is on", and a shared PC has several people on it. The pick lives in the user's own
+  hive; the consent prompt and message countdown run as SYSTEM, so they read that hive
+  (`HKU\<sid>`) for the pick and for the Windows display language, never the machine's.
+- **The service still answers the tray in English;** the tray words known error codes itself
+  and only an unknown code keeps the English sentence (in English) or becomes a generic one.
+- `tests/test_agent_i18n.py` checks the agent catalogs against `i18n.LANGUAGES`, so a fourth
+  hub language without an agent catalog fails the hub's own test run.
 
 ---
 

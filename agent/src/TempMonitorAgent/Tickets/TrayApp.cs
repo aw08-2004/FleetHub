@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Text.Json.Nodes;
 using System.Windows.Forms;
+using TempMonitorAgent.Localization;
 
 namespace TempMonitorAgent.Tickets;
 
@@ -79,6 +80,8 @@ public static class TrayApp
         private readonly Control _ui = new();
         private readonly NotifyIcon _icon;
         private readonly ToolStripMenuItem _report;
+        private readonly ToolStripMenuItem _myTickets;
+        private readonly ToolStripMenuItem _language;
         private readonly TrayPipeClient _pipe = new();
         private readonly string _seenPath = Path.Combine(TrayLog.Folder, "tickets-seen.json");
         private TicketForm? _ticketForm;
@@ -92,17 +95,21 @@ public static class TrayApp
         {
             _ui.CreateControl();
             _ = _ui.Handle;
-            _report = new ToolStripMenuItem("Report a problem...", null, (_, _) => OpenReport());
+            _report = new ToolStripMenuItem("", null, (_, _) => OpenReport());
+            _myTickets = new ToolStripMenuItem("", null, (_, _) => OpenTickets());
+            _language = new ToolStripMenuItem();
             var menu = new ContextMenuStrip();
             menu.Items.Add(_report);
-            menu.Items.Add(new ToolStripMenuItem("My tickets", null, (_, _) => OpenTickets()));
+            menu.Items.Add(_myTickets);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(_language);
             _icon = new NotifyIcon
             {
                 Icon = LoadIcon(),
-                Text = "IT helpdesk -- report a problem",
                 ContextMenuStrip = menu,
                 Visible = false,
             };
+            Relabel();
             _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenDefault(); };
             _icon.BalloonTipClicked += (_, _) => OpenTickets(_noticeTicket);
 
@@ -143,7 +150,7 @@ public static class TrayApp
                 case TrayProtocol.Policy:
                     _canSubmit = frame["can_submit"]?.GetValue<bool>() ?? true;
                     _report.Visible = _canSubmit;
-                    _icon.Text = _canSubmit ? "IT helpdesk -- report a problem" : "IT helpdesk -- my tickets";
+                    Relabel();
                     break;
                 case TrayProtocol.Tickets:
                     if (frame["tickets"] is JsonArray list) ApplyTickets(list);
@@ -164,9 +171,58 @@ public static class TrayApp
             if (notices.Count == 0) return;
             var latest = notices[^1];
             _noticeTicket = latest.TicketId;
-            var title = notices.Count == 1 ? $"IT replied: {latest.Subject}"
-                                           : $"IT replied to {notices.Count} of your tickets";
+            var words = AgentText.Current;
+            var title = notices.Count == 1 ? words.T("tray.replied_one", ("subject", latest.Subject))
+                                           : words.T("tray.replied_many", ("count", notices.Count));
             _icon.ShowBalloonTip(10_000, Truncate(title, 60), Truncate(latest.Text, 200), ToolTipIcon.Info);
+        }
+
+        /// <summary>
+        /// Words the menu, the tooltip and the Language submenu in the current language. Run at
+        /// start, on a policy push and after the person picks a language, so the switch shows at
+        /// once; a window already open keeps the words it was built with, the next one uses the
+        /// new language (rebuilding a half-typed ticket form under the person is not worth it).
+        /// </summary>
+        private void Relabel()
+        {
+            var words = AgentText.Current;
+            _report.Text = words.T("tray.report");
+            _myTickets.Text = words.T("tray.my_tickets");
+            _icon.Text = words.T(_canSubmit ? "tray.tooltip_report" : "tray.tooltip_tickets");
+
+            // "Sprache (Language)": someone who switched to a language they cannot read by
+            // mistake must still find the way back, so the menu also says it in English.
+            var menuName = words.T("language.menu");
+            _language.Text = words.Language == AgentText.DefaultLanguage
+                ? menuName
+                : $"{menuName} ({AgentText.For(AgentText.DefaultLanguage).T("language.menu")})";
+
+            var choice = AgentLanguage.ReadCurrentUserChoice();
+            _language.DropDownItems.Clear();
+            _language.DropDownItems.Add(LanguageItem(AgentText.Auto, words.T("language.automatic"),
+                                                     !AgentText.IsSupported(choice)));
+            _language.DropDownItems.Add(new ToolStripSeparator());
+            // Each language under its own name, so a reader finds theirs whatever is showing.
+            foreach (var (code, name) in AgentText.Languages)
+                _language.DropDownItems.Add(LanguageItem(code, name, code == choice));
+        }
+
+        private ToolStripMenuItem LanguageItem(string code, string label, bool chosen) =>
+            new(label, null, (_, _) => ChooseLanguage(code)) { Checked = chosen };
+
+        private void ChooseLanguage(string code)
+        {
+            // Saved before it is used: the consent prompt and the message countdown run as
+            // SYSTEM and read the pick from this user's hive, so a pick that did not land there
+            // would leave the tray and those windows in two different languages.
+            if (!AgentLanguage.SaveChoice(code))
+            {
+                TrayLog.Write($"Could not save the language choice '{code}'; keeping the current one.");
+                return;
+            }
+            AgentText.Use(AgentText.IsSupported(code) ? code : AgentLanguage.ForCurrentUser());
+            TrayLog.Write($"Language set to '{code}' ({AgentText.Current.Language}).");
+            Relabel();
         }
 
         private void OnDisconnected()

@@ -530,5 +530,14 @@ only to their own ticket on that PC, and a closed ticket answers 409). The heart
 carries a `tickets_marker` while the tray is on; the hub answers with a new one only
 when something the person can see has changed, which is when the service fetches.
 
-**Not yet:** the tray is in English only; Linux and Android agents have no tray.
+**Language.** The tray, the ticket windows, the remote-control consent prompt, the
+*Recording Screen* badge and the countdown under a message all follow the person's Windows
+display language when it is one the hub speaks (English, Spanish, German), and English
+otherwise. The person can change it under *Language* in the icon's menu (*Same as Windows*,
+or a language by its own name); the choice is theirs, kept in their own registry
+(`HKCU\Software\FleetHub\Agent`, value `Language`), so on a shared PC each person keeps
+their own. What an operator types -- a message's text and buttons, a reply -- is sent as
+written. With the tray switched off there is no menu, and the windows follow Windows.
+
+**Not yet:** Linux and Android agents have no tray.
 

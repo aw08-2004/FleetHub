@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Text.Json.Nodes;
 using System.Windows.Forms;
+using TempMonitorAgent.Localization;
 
 namespace TempMonitorAgent.Tickets;
 
@@ -17,13 +18,18 @@ internal sealed class TicketForm : Form
 {
     private static readonly Color Accent = Color.FromArgb(37, 99, 235);
     private static readonly Color Muted = Color.FromArgb(100, 116, 139);
-    private static readonly (string Value, string Label)[] UrgencyChoices =
-    [
-        ("low", "Low -- whenever you get to it"),
-        ("normal", "Normal -- it is getting in my way"),
-        ("high", "High -- I cannot do part of my job"),
-        ("critical", "Critical -- I cannot work at all"),
-    ];
+    // The value is what the hub stores and must stay English; only the label is translated.
+    private static readonly string[] UrgencyValues = ["low", "normal", "high", "critical"];
+
+    private static string UrgencyLabel(AgentText words, string value) => value switch
+    {
+        "low" => words.T("ticket.urgency_low"),
+        "high" => words.T("ticket.urgency_high"),
+        "critical" => words.T("ticket.urgency_critical"),
+        _ => words.T("ticket.urgency_normal"),
+    };
+
+    private readonly AgentText _words = AgentText.Current;
 
     private readonly Func<JsonObject, Task<JsonObject?>> _send;
     private readonly IReadOnlyList<CapturedScreen> _screens;
@@ -40,7 +46,7 @@ internal sealed class TicketForm : Form
     {
         _screens = screens;
         _send = send;
-        Text = "Report a problem to IT";
+        Text = _words.T("ticket.title");
         Font = new Font("Segoe UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
         BackColor = Color.White;
         StartPosition = FormStartPosition.CenterScreen;
@@ -60,28 +66,28 @@ internal sealed class TicketForm : Form
         };
         Controls.Add(layout);
 
-        layout.Controls.Add(Caption("What is wrong?"));
+        layout.Controls.Add(Caption(_words.T("ticket.what")));
         _subject = new TextBox { Width = 560, MaxLength = TicketRules.MaxSubjectChars,
-                                 PlaceholderText = "For example: Outlook will not open" };
+                                 PlaceholderText = _words.T("ticket.what_placeholder") };
         layout.Controls.Add(_subject);
 
-        layout.Controls.Add(Caption("Tell us more (optional)"));
+        layout.Controls.Add(Caption(_words.T("ticket.more")));
         _body = new TextBox
         {
             Width = 560, Height = 120, Multiline = true, ScrollBars = ScrollBars.Vertical,
             MaxLength = TicketRules.MaxBodyChars, AcceptsReturn = true,
-            PlaceholderText = "What were you doing when it happened? Does it happen every time?",
+            PlaceholderText = _words.T("ticket.more_placeholder"),
         };
         layout.Controls.Add(_body);
 
-        layout.Controls.Add(Caption("How urgent is it?"));
+        layout.Controls.Add(Caption(_words.T("ticket.urgency")));
         _urgency = new ComboBox { Width = 320, DropDownStyle = ComboBoxStyle.DropDownList };
-        foreach (var (_, label) in UrgencyChoices) _urgency.Items.Add(label);
+        foreach (var value in UrgencyValues) _urgency.Items.Add(UrgencyLabel(_words, value));
         _urgency.SelectedIndex = 1;
         layout.Controls.Add(_urgency);
 
         var dueRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 10, 0, 0) };
-        _hasDue = new CheckBox { Text = "I need it fixed by", AutoSize = true, Margin = new Padding(0, 4, 8, 0) };
+        _hasDue = new CheckBox { Text = _words.T("ticket.due"), AutoSize = true, Margin = new Padding(0, 4, 8, 0) };
         _due = new DateTimePicker
         {
             Format = DateTimePickerFormat.Custom, CustomFormat = "ddd d MMM yyyy  HH:mm",
@@ -94,8 +100,8 @@ internal sealed class TicketForm : Form
         layout.Controls.Add(dueRow);
 
         layout.Controls.Add(Caption(screens.Count == 0
-            ? "No screenshot could be taken -- describe what you see instead."
-            : "Screenshots taken just now -- untick any you do not want to send"));
+            ? _words.T("ticket.no_screens")
+            : _words.T("ticket.screens")));
         var shots = new FlowLayoutPanel { AutoSize = true, MaximumSize = new Size(580, 0) };
         foreach (var screen in screens)
         {
@@ -108,7 +114,7 @@ internal sealed class TicketForm : Form
                 Image = screen.Preview, SizeMode = PictureBoxSizeMode.Zoom,
                 Size = new Size(170, 110), BorderStyle = BorderStyle.FixedSingle, Cursor = Cursors.Hand,
             };
-            var include = new CheckBox { Text = "Send " + screen.Label.ToLowerInvariant(), Checked = true, AutoSize = true };
+            var include = new CheckBox { Text = _words.T("ticket.send_screen", ("screen", screen.Label)), Checked = true, AutoSize = true };
             preview.Click += (_, _) => include.Checked = !include.Checked;
             include.CheckedChanged += (_, _) => preview.Enabled = include.Checked;
             _include.Add(include);
@@ -128,12 +134,12 @@ internal sealed class TicketForm : Form
         };
         _sendButton = new Button
         {
-            Text = "Send to IT", AutoSize = true, BackColor = Accent, ForeColor = Color.White,
+            Text = _words.T("ticket.send"), AutoSize = true, BackColor = Accent, ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat, Padding = new Padding(12, 4, 12, 4),
         };
         _sendButton.FlatAppearance.BorderSize = 0;
         _sendButton.Click += async (_, _) => await SendAsync();
-        var cancel = new Button { Text = "Cancel", AutoSize = true, Padding = new Padding(12, 4, 12, 4) };
+        var cancel = new Button { Text = _words.T("ticket.cancel"), AutoSize = true, Padding = new Padding(12, 4, 12, 4) };
         cancel.Click += (_, _) => Close();
         buttons.Controls.Add(_sendButton);
         buttons.Controls.Add(cancel);
@@ -149,7 +155,7 @@ internal sealed class TicketForm : Form
         if (_subject.Text.Trim().Length == 0)
         {
             _status.ForeColor = Color.Firebrick;
-            _status.Text = "Please say in a few words what is wrong.";
+            _status.Text = _words.T("ticket.subject_missing");
             _subject.Focus();
             return;
         }
@@ -160,13 +166,13 @@ internal sealed class TicketForm : Form
         {
             ["subject"] = _subject.Text.Trim(),
             ["body"] = _body.Text.Trim(),
-            ["urgency"] = UrgencyChoices[Math.Max(0, _urgency.SelectedIndex)].Value,
+            ["urgency"] = UrgencyValues[Math.Max(0, _urgency.SelectedIndex)],
             ["screenshots"] = shots,
         };
         if (_hasDue.Checked)
             frame["due_at"] = new DateTimeOffset(_due.Value).ToUnixTimeSeconds();
 
-        SetBusy(true, "Sending...");
+        SetBusy(true, _words.T("ticket.sending"));
         var answer = await _send(frame);
         if (IsDisposed) return;
         if (answer?["ok"]?.GetValue<bool>() == true)
@@ -175,19 +181,38 @@ internal sealed class TicketForm : Form
             int total = answer["screenshots_total"]?.GetValue<int>() ?? 0;
             var id = answer["ticket_id"]?.ToString() ?? "";
             var note = sent < total
-                ? $"\n\n{total - sent} of your screenshots could not be sent. The ticket itself arrived."
+                ? "\n\n" + _words.T("ticket.screens_lost", ("missing", total - sent))
                 : "";
             MessageBox.Show(this,
-                $"Thank you -- IT has your ticket (number {id}). You will see their answer under "
-                + $"\"My tickets\" in this icon's menu.{note}",
-                "Ticket sent", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                _words.T("ticket.sent", ("id", id)) + note,
+                _words.T("ticket.sent_title"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             Close();
             return;
         }
-        SetBusy(false, answer?["error"]?.ToString()
-            ?? "The ticket could not be handed to the agent on this PC. Your ticket was NOT sent -- "
-               + "please try again, or call IT.");
+        SetBusy(false, ErrorText(_words, answer));
         _status.ForeColor = Color.Firebrick;
+    }
+
+    /// <summary>
+    /// What to tell the person when the ticket did not go. The service answers with an English
+    /// sentence and a CODE (Tickets/TicketPipeServer); the sentence is the service's, which runs
+    /// as SYSTEM and has no idea which language the person reads, so the tray words it from the
+    /// code instead. A code this build does not know -- the hub's own refusal, passed through --
+    /// keeps the service's sentence in English, which is still more useful to an English reader
+    /// than a generic one, and becomes the generic refusal in any other language.
+    /// </summary>
+    internal static string ErrorText(AgentText words, JsonObject? answer)
+    {
+        if (answer is null) return words.T("ticket.error.no_agent");
+        return answer["code"]?.ToString() switch
+        {
+            "submitter_not_allowed" => words.T("ticket.error.domain_only"),
+            "rate_limited" => words.T("ticket.error.too_many"),
+            "unreachable" => words.T("ticket.error.unreachable"),
+            _ when words.Language == AgentText.DefaultLanguage && answer["error"] is { } english
+                => english.ToString(),
+            _ => words.T("ticket.error.refused"),
+        };
     }
 
     private void SetBusy(bool busy, string status)

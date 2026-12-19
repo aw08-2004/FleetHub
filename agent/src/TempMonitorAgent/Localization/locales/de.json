@@ -1,0 +1,111 @@
+{
+  "_comment": [
+    "Deutsch. Mirrors en.json key for key -- a key missing here falls back to the English",
+    "string. Placeholders ({name}) must match en.json exactly; tests/test_agent_i18n.py fails",
+    "if one is dropped. Formal address (Sie), as on a company PC."
+  ],
+  "language": {
+    "name": "Deutsch",
+    "menu": "Sprache",
+    "automatic": "Wie Windows"
+  },
+  "format": {
+    "when": "dd.MM. HH:mm"
+  },
+  "tray": {
+    "report": "Problem melden...",
+    "my_tickets": "Meine Tickets",
+    "tooltip_report": "IT-Helpdesk -- Problem melden",
+    "tooltip_tickets": "IT-Helpdesk -- meine Tickets",
+    "replied_one": "Antwort der IT: {subject}",
+    "replied_many": "Die IT hat auf {count} Ihrer Tickets geantwortet"
+  },
+  "ticket": {
+    "title": "Problem an die IT melden",
+    "what": "Was ist das Problem?",
+    "what_placeholder": "Zum Beispiel: Outlook lässt sich nicht öffnen",
+    "more": "Weitere Details (optional)",
+    "more_placeholder": "Was haben Sie gemacht, als es passiert ist? Passiert es jedes Mal?",
+    "urgency": "Wie dringend ist es?",
+    "urgency_low": "Niedrig -- wann immer Zeit ist",
+    "urgency_normal": "Normal -- es behindert mich",
+    "urgency_high": "Hoch -- ich kann einen Teil meiner Arbeit nicht erledigen",
+    "urgency_critical": "Kritisch -- ich kann gar nicht arbeiten",
+    "due": "Bitte behoben bis",
+    "no_screens": "Es konnte kein Screenshot erstellt werden -- beschreiben Sie bitte, was Sie sehen.",
+    "screens": "Gerade erstellte Screenshots -- entfernen Sie den Haken bei denen, die Sie nicht senden möchten",
+    "send_screen": "{screen} senden",
+    "screen_only": "Ihren Bildschirm",
+    "screen_numbered": "Bildschirm {number}",
+    "screen_numbered_main": "Bildschirm {number} (Hauptbildschirm)",
+    "send": "An die IT senden",
+    "cancel": "Abbrechen",
+    "subject_missing": "Bitte beschreiben Sie in wenigen Worten, was das Problem ist.",
+    "sending": "Wird gesendet...",
+    "sent_title": "Ticket gesendet",
+    "sent": "Vielen Dank -- die IT hat Ihr Ticket erhalten (Nummer {id}). Die Antwort finden Sie unter „Meine Tickets“ im Menü dieses Symbols.",
+    "screens_lost": "{missing} Ihrer Screenshots konnten nicht gesendet werden. Das Ticket selbst ist angekommen.",
+    "error": {
+      "no_agent": "Das Ticket konnte nicht an den Agenten auf diesem PC übergeben werden. Ihr Ticket wurde NICHT gesendet -- bitte versuchen Sie es erneut oder rufen Sie die IT an.",
+      "domain_only": "Ihr Helpdesk nimmt nur Tickets von Domänenkonten an.",
+      "too_many": "Sie haben in den letzten Minuten mehrere Tickets gesendet. Bitte warten Sie etwas, bevor Sie ein weiteres senden.",
+      "unreachable": "Der Helpdesk ist nicht erreichbar. Ihr Ticket wurde NICHT gesendet -- bitte versuchen Sie es in ein paar Minuten erneut oder rufen Sie die IT an.",
+      "refused": "Der Helpdesk hat dieses Ticket nicht angenommen."
+    }
+  },
+  "tickets": {
+    "title": "Meine IT-Tickets",
+    "col_ticket": "Ticket",
+    "col_subject": "Was ist das Problem",
+    "col_status": "Status",
+    "col_changed": "Letzte Änderung",
+    "answer_placeholder": "Dem Helpdesk antworten...",
+    "send_reply": "Antwort senden",
+    "refresh": "Aktualisieren",
+    "none": "Sie haben keine Tickets von diesem PC. Verwenden Sie „Problem melden“ im Menü dieses Symbols.",
+    "opened": "Eröffnet {when} -- {status}",
+    "no_answer": "Noch keine Antwort von der IT.",
+    "from_it": "IT",
+    "from_you": "Sie",
+    "message_header": "{who}, {when}:",
+    "closed_note": "Dieses Ticket ist geschlossen. Wenn das Problem wieder auftritt, melden Sie es bitte erneut.",
+    "sending": "Wird gesendet...",
+    "sent": "Gesendet.",
+    "status": {
+      "new": "Eingegangen",
+      "open": "In Bearbeitung",
+      "waiting": "Wartet auf Sie",
+      "resolved": "Gelöst",
+      "closed": "Geschlossen"
+    },
+    "error": {
+      "no_agent": "Ihre Antwort konnte nicht gesendet werden. Bitte versuchen Sie es erneut.",
+      "empty": "Bitte schreiben Sie zuerst eine Antwort.",
+      "too_many": "Sie haben in den letzten Minuten viele Antworten gesendet. Bitte warten Sie etwas oder rufen Sie die IT an.",
+      "unreachable": "Der Helpdesk ist nicht erreichbar. Ihre Antwort wurde NICHT gesendet.",
+      "closed": "Dieses Ticket ist geschlossen. Bitte eröffnen Sie ein neues.",
+      "refused": "Der Helpdesk hat diese Antwort nicht angenommen."
+    }
+  },
+  "remote": {
+    "title": "Anfrage für Fernunterstützung",
+    "someone": "Ein IT-Mitarbeiter",
+    "wants": "möchte diesen Computer sehen und steuern.",
+    "this_computer": "DIESER COMPUTER",
+    "allow": "Zulassen",
+    "deny": "Ablehnen",
+    "denied_in": {
+      "one": "Wird in {count} Sekunde automatisch abgelehnt",
+      "other": "Wird in {count} Sekunden automatisch abgelehnt"
+    },
+    "fallback": "{who} möchte diesen Computer ({machine}) sehen und steuern.\n\nMöchten Sie diese Fernsitzung zulassen?\n\n(Wenn Sie nicht innerhalb von {seconds} Sekunden antworten, wird die Anfrage abgelehnt.)",
+    "recording": "Bildschirm wird aufgezeichnet"
+  },
+  "message": {
+    "ok": "OK",
+    "closes_in": {
+      "one": "Diese Meldung schließt sich in {count} Sekunde.",
+      "other": "Diese Meldung schließt sich in {count} Sekunden."
+    }
+  }
+}

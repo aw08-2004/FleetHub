@@ -3,6 +3,7 @@ using System.Drawing.Drawing2D;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using TempMonitorAgent.Localization;
 
 namespace TempMonitorAgent.Remote;
 
@@ -41,6 +42,9 @@ internal sealed class ConsentDialog : Form
     private readonly CountdownBar _bar;
     private readonly string _machine;
     private readonly string _who;
+    // Fixed for the life of the prompt: the person's language was settled when this helper
+    // started (Program.cs), and a prompt that changed words mid-countdown would be worse.
+    private readonly AgentText _words = AgentText.Current;
 
     /// <summary>True only if the user pressed Allow. Read after <see cref="ShowDialog()"/>.</summary>
     public bool Approved { get; private set; }
@@ -82,7 +86,7 @@ internal sealed class ConsentDialog : Form
 
         // Deny is deliberately the quiet one. It is the safe answer, so it gets no alarm colour:
         // red here would read as "this is the dangerous button", which is backwards.
-        var deny = new PillButton("Deny", Card, TextColor, CardBorder)
+        var deny = new PillButton(_words.T("remote.deny"), Card, TextColor, CardBorder)
         {
             Size = new Size(104, 42),
             Location = new Point(ClientSize.Width - 28 - 104 - 12 - 116, ClientSize.Height - 26 - 42),
@@ -92,7 +96,7 @@ internal sealed class ConsentDialog : Form
         };
         deny.Click += (_, _) => Close();
 
-        var allow = new PillButton("Allow", Accent, Color.White, Accent)
+        var allow = new PillButton(_words.T("remote.allow"), Accent, Color.White, Accent)
         {
             Size = new Size(116, 42),
             Location = new Point(ClientSize.Width - 28 - 116, ClientSize.Height - 26 - 42),
@@ -127,7 +131,7 @@ internal sealed class ConsentDialog : Form
         }
 
         int seconds = (int)Math.Ceiling(remainingMs / 1000.0);
-        _countdown.Text = $"Denied automatically in {seconds} second{(seconds == 1 ? "" : "s")}";
+        _countdown.Text = _words.Plural("remote.denied_in", seconds);
         _countdown.ForeColor = remainingMs <= 10_000 ? Danger : Muted;
         _bar.SetProgress(remainingMs / (double)_timeoutMs, remainingMs <= 10_000 ? Danger : Accent);
     }
@@ -170,13 +174,13 @@ internal sealed class ConsentDialog : Form
         using var textBrush = new SolidBrush(TextColor);
         using var mutedBrush = new SolidBrush(Muted);
 
-        g.DrawString("Remote support request", title, textBrush, textLeft, 26);
+        g.DrawString(_words.T("remote.title"), title, textBrush, textLeft, 26);
 
         // Operator on its own line, machine-independent copy under it: an email is long enough
         // that flowing it into a sentence would wrap unpredictably.
         using var wrap = new StringFormat { Trimming = StringTrimming.EllipsisCharacter };
         g.DrawString(_who, strong, textBrush, new RectangleF(textLeft, 60, right - textLeft, 20), wrap);
-        g.DrawString("wants to view and control this computer.", body, mutedBrush,
+        g.DrawString(_words.T("remote.wants"), body, mutedBrush,
                      new RectangleF(textLeft, 80, right - textLeft, 20), wrap);
 
         // The machine name, in its own quiet chip: the user needs to confirm it is *their* PC
@@ -201,10 +205,15 @@ internal sealed class ConsentDialog : Form
         // the prompt is up.
         using var mid = new StringFormat { LineAlignment = StringAlignment.Center };
         using var midTrim = new StringFormat(mid) { Trimming = StringTrimming.EllipsisCharacter };
-        g.DrawString("THIS COMPUTER", label, mutedBrush,
-                     new RectangleF(r.X + 12, r.Y, 110, r.Height), mid);
+        // The label is measured, not given a fixed 110px: "DIESER COMPUTER" is wider than
+        // "THIS COMPUTER", and a fixed box would clip it or run it into the machine name.
+        var caption = _words.T("remote.this_computer");
+        float captionWidth = Math.Min(g.MeasureString(caption, label).Width, r.Width / 2f);
+        g.DrawString(caption, label, mutedBrush,
+                     new RectangleF(r.X + 12, r.Y, captionWidth + 2, r.Height), mid);
+        float valueLeft = r.X + 12 + Math.Max(106, captionWidth + 8);
         g.DrawString(text, value, textBrush,
-                     new RectangleF(r.X + 118, r.Y, r.Width - 130, r.Height), midTrim);
+                     new RectangleF(valueLeft, r.Y, r.Right - 12 - valueLeft, r.Height), midTrim);
     }
 
     /// <summary>A small monitor-with-an-eye mark, drawn rather than shipped as a resource so the
