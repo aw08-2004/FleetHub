@@ -82,9 +82,13 @@ function getLocalDateString() {
     return local.toISOString().split('T')[0];
 }
 
+// A moment for the history request, in UTC with its "Z". **Never the browser's local wall
+// clock**: the hub read a bare "20:44" as ITS local time, and a hub in Docker keeps UTC -- so
+// from Paraguay "the last hour" fetched an hour from three hours earlier, and after 9 PM the
+// day clamp left it empty. With the zone attached, the hub converts it to its own clock and
+// both sides mean the same instant. Milliseconds dropped: the hub keeps whole seconds.
 function formatDateForApi(date) {
-    const pad = (value) => String(value).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+    return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
 function getDayRange(dateString) {
@@ -107,9 +111,10 @@ function getInitialRange(dateString) {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Whether the chosen range reaches past today's midnight -- the 7 d and 30 d pills. Those
-// requests go out WITHOUT `date` (the server clamps a dated request to that one day) and
-// their pan bound is the whole window rather than the calendar day.
+// Whether the chosen range reaches past today's midnight -- the 7 d and 30 d pills. Their
+// pan bound is the whole window rather than the calendar day, and the live feed does not
+// append to their averaged series. (Since hub 1.194.2 no request carries `date`; see
+// buildHistoryUrl.)
 function isMultiDay() {
     return openWindowMs > DAY_MS && dayPicker.value === getLocalDateString();
 }
@@ -172,10 +177,14 @@ function toChartTimestamp(value) {
     return null;
 }
 
-function buildHistoryUrl(date, minMs, maxMs, resolution) {
+function buildHistoryUrl(minMs, maxMs, resolution) {
     const params = new URLSearchParams();
-    // A dated request is clamped to that day on the server; a 7 d or 30 d window must not be.
-    if (!isMultiDay()) params.set('date', date);
+    // No `date`, for any range. A dated request is clamped to that calendar day on the
+    // HUB's clock, which is not this browser's when the hub runs in another time zone (a
+    // Docker hub keeps UTC): "the last hour" asked at 10 PM in Paraguay is already tomorrow
+    // there, and came back empty. from/to alone say exactly what the page wants, the window
+    // is already bounded to the picked day here (getBoundRange), and the hub imports each
+    // day's CSV archive for an undated window too (_undated_history_window).
     params.set('from', formatDateForApi(new Date(minMs)));
     params.set('to', formatDateForApi(new Date(maxMs)));
     params.set('resolution', resolution);
@@ -679,14 +688,17 @@ async function loadHistoryRange(minMs, maxMs, resolution, resetZoom) {
     }
     historyLoadInFlight = true;
     try {
-        const historyRes = await fetch(buildHistoryUrl(dayPicker.value, minMs, maxMs, resolution));
+        const historyRes = await fetch(buildHistoryUrl(minMs, maxMs, resolution));
         const body = await historyRes.json();
         const series = (body && body.metrics) || {};
         let anyData = false;
         for (const p of panels) {
             const points = (series[p.metric.key] || [])
                 .map((point) => {
-                    const x = toChartTimestamp(point.x ?? point.timestamp ?? point.ts_text);
+                    // `ts` (an epoch) first: `x` is the hub's wall-clock text, which this
+                    // browser would read as its own local time -- hours off from a hub in
+                    // another time zone, and off from the live points beside it.
+                    const x = toChartTimestamp(point.ts ?? point.x ?? point.timestamp ?? point.ts_text);
                     const y = toNumber(point.y);
                     if (x === null || !Number.isFinite(y)) return null;
                     return { x, y };

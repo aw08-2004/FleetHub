@@ -129,6 +129,17 @@ over the stable one. A box that fails stays open with what went wrong written ne
 the fix is a PR into `main` like anything else. The boxes below from before 2026-11-24 are owed
 on the production hub (or the named agent), as each send note says.
 
+### History ranges on a hub in another time zone   ·   hub 1.194.2
+
+Test hub in Docker (UTC), browser in a time zone that is not UTC, on a PC that has reported
+for the last day:
+- [ ] Machine page, 1 h pill: the cards fill the whole hour, and hovering the newest point
+  shows the current time, not a time three hours off.
+- [ ] 6 h and 24 h pills: the cards fill the whole range, and the line joins the live points at
+  the right edge without a jump.
+- [ ] After 9 PM local time (or whenever UTC has passed midnight), the 1 h pill still fills.
+- [ ] A past day from the day picker shows that whole local day.
+
 ### Uptime after a restart   ·   hub 1.194.1 + Windows agent (next release, unreleased)
 
 Issue #237. Test hub, with a rule on `sys.uptime_days > 7` (or the existing restart rule):
