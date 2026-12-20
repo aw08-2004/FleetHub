@@ -180,7 +180,7 @@ if _env_acl_note:
 # the beta branch, which this once counted from, was retired on 2026-11-24).
 # Restart the hub service after; it is shown in the dashboard header so a stale/un-restarted
 # deployment is obvious at a glance.
-HUB_VERSION = "1.194.2"
+HUB_VERSION = "1.194.3"
 CHECK_INTERVAL = 5
 SPIKE_THRESHOLD = 10
 LHM_URL = "http://localhost:8085/data.json"
@@ -3536,6 +3536,66 @@ def get_oldest_reading_datetime():
         return None
     return datetime.fromtimestamp(int(min_epoch))
 
+def make_readings_temp_nullable(conn):
+    """Rebuild `readings` so `temp` may be NULL, once, on a hub created before 1.194.3.
+
+    **A PC with no CPU temperature had no history at all.** `temp` was NOT NULL and every
+    metric rides the same row, so a sensorless PC (a VM, or a desktop whose sensor driver is
+    missing) stored no CPU load, memory, disk or network history either: its machine page
+    filled only from the live feed while somebody had it open, and the 1 h / 6 h / 24 h ranges
+    were empty. SQLite cannot drop a NOT NULL constraint in place, so this is its documented
+    table rebuild: create, copy, drop, rename, in one transaction. Every row and id is kept.
+    The caller recreates the indexes afterwards.
+
+    Returns True when it rebuilt. Costs one copy of the table, at the first start of 1.194.3
+    only -- about three seconds for three million rows, plus the indexes after it -- and free
+    disk for a second copy while it runs. A no-op from then on."""
+    def temp_is_not_null():
+        info = conn.execute("PRAGMA table_info(readings)").fetchall()
+        temp = next((col for col in info if col["name"] == "temp"), None)
+        return info, bool(temp is not None and temp["notnull"])
+
+    info, needed = temp_is_not_null()
+    if not needed:
+        return False
+    started = time.time()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        # Asked again under the write lock: a second process starting at the same moment
+        # waits here, and must find the rebuild done rather than copy the table twice.
+        info, needed = temp_is_not_null()
+        if not needed:
+            conn.rollback()
+            return False
+        definitions = []
+        names = []
+        for col in info:
+            # Names and types come from this database's own schema, never from a request.
+            name = col["name"].replace('"', '""')
+            names.append(f'"{name}"')
+            if col["pk"]:
+                definitions.append(f'"{name}" INTEGER PRIMARY KEY AUTOINCREMENT')
+                continue
+            definition = f'"{name}" {col["type"]}'.rstrip()
+            if col["notnull"] and col["name"] != "temp":
+                definition += " NOT NULL"
+            definitions.append(definition)
+        column_list = ", ".join(names)
+        conn.execute("DROP TABLE IF EXISTS readings_rebuild")
+        conn.execute(f"CREATE TABLE readings_rebuild ({', '.join(definitions)})")
+        conn.execute(f"INSERT INTO readings_rebuild ({column_list}) "
+                     f"SELECT {column_list} FROM readings")
+        conn.execute("DROP TABLE readings")
+        conn.execute("ALTER TABLE readings_rebuild RENAME TO readings")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    print(f"[db] readings.temp may now be empty, so PCs without a CPU temperature keep "
+          f"history ({time.time() - started:.1f}s).")
+    return True
+
+
 def init_db():
     with get_db_conn() as conn:
         conn.execute("PRAGMA journal_mode=WAL;")
@@ -3547,14 +3607,9 @@ def init_db():
                 ts_text TEXT NOT NULL,
                 ts_epoch INTEGER NOT NULL,
                 machine TEXT NOT NULL,
-                temp REAL NOT NULL
+                temp REAL
             )
             """
-        )
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_readings_ts_epoch ON readings(ts_epoch)")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_readings_machine_ts ON readings(machine, ts_epoch)")
-        conn.execute(
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_readings_unique ON readings(ts_epoch, machine, temp)"
         )
         existing_reading_columns = {row["name"] for row in conn.execute("PRAGMA table_info(readings)")}
         if "sensors_json" not in existing_reading_columns:
@@ -3565,6 +3620,21 @@ def init_db():
         for _metric_col in READING_METRIC_COLUMNS:
             if _metric_col not in existing_reading_columns:
                 conn.execute(f"ALTER TABLE readings ADD COLUMN {_metric_col} REAL")
+        # Before the indexes, because a rebuild drops the old table and its indexes with it.
+        make_readings_temp_nullable(conn)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_readings_ts_epoch ON readings(ts_epoch)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_readings_machine_ts ON readings(machine, ts_epoch)")
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_readings_unique ON readings(ts_epoch, machine, temp)"
+        )
+        # The same de-duplication for a reading with no temperature (hub 1.194.3). SQLite
+        # treats every NULL as distinct in a unique index, so idx_readings_unique lets a
+        # backfill that is sent twice store a sensorless PC's reading twice; this one keys
+        # those rows on the moment and the machine alone.
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_readings_unique_notemp "
+            "ON readings(ts_epoch, machine) WHERE temp IS NULL"
+        )
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS imported_days (
@@ -3796,7 +3866,8 @@ def ensure_day_loaded_from_csv(date):
 def enqueue_reading(timestamp_str, timestamp_epoch, machine, temp, sensors_json=None,
                     metrics=None):
     ensure_db_writer_running()
-    record = ((timestamp_str, timestamp_epoch, machine, float(temp), sensors_json)
+    record = ((timestamp_str, timestamp_epoch, machine,
+               float(temp) if temp is not None else None, sensors_json)
               + _metric_values_tuple(metrics))
     try:
         db_write_queue.put_nowait((next(_reading_seq), str(machine).strip().lower(), record))
@@ -3866,15 +3937,15 @@ def save_and_emit_temp(machine, temp, uptime_seconds=None, sensors=None, timesta
     # sensor choice applies to every agent immediately -- including ones too old to
     # receive config. Reports without a sensor block keep the agent's own pick.
     #
-    # None when the machine has no temperature at all (a VM -- see report_temp). Such a
-    # report still refreshes the live caches, the status and the socket below; what it does
-    # NOT do is write a readings row, because readings.temp is NOT NULL and the only value
-    # that would fit is a made-up one. 0 was considered, since displayable_temp already reads
-    # it as "could not read", and rejected: the history chart plots whatever is stored, so a
-    # VM would draw a flat 0 °C line, and a "temp below 1" rule written to catch a dead sensor
-    # would fire on every VM in the fleet. The cost is that such a machine has no stored load
-    # or memory history either, since those columns ride the same row -- an empty chart that
-    # is honest, rather than a full one that is not.
+    # None when the machine has no temperature at all (a VM, or a PC whose sensor driver is
+    # missing -- see report_temp). Since hub 1.194.3 such a report still writes a readings row,
+    # with temp NULL, whenever it carries any metric: its CPU load, memory, disk and network
+    # history used to ride a row that was never written, so the machine page's past-hour
+    # ranges stayed empty and filled only while somebody watched (make_readings_temp_nullable).
+    # NULL, never a made-up 0: the history chart would draw a flat 0 °C line, and a "temp
+    # below 1" rule written to catch a dead sensor would fire on every VM in the fleet. A
+    # report with neither a temperature nor a sensor block (every other one, at the ordinary
+    # cadence) has nothing to keep and writes no row.
     resolved = resolve_primary_temp(machine_name,
                                     float(temp) if temp is not None else None, sensors)
     temp_value = float(resolved) if resolved is not None else None
@@ -3891,8 +3962,12 @@ def save_and_emit_temp(machine, temp, uptime_seconds=None, sensors=None, timesta
     timestamp_str = to_timestamp_str(reading_dt)
     timestamp_epoch = to_epoch_seconds(reading_dt)
 
-    if temp_value is not None:
-        if WRITE_CSV_ARCHIVE:
+    # Promote the chartable metrics from THIS report's sensor block into their own
+    # columns, each gated by its collection toggle -- a toggled-off metric is NULL.
+    reading_metrics = metrics_for_storage(sensors)
+    if temp_value is not None or any(v is not None for v in reading_metrics.values()):
+        # The CSV archive holds temperature only, so a sensorless row has nothing for it.
+        if WRITE_CSV_ARCHIVE and temp_value is not None:
             append_csv_archive(timestamp_str, machine_name, temp_value)
 
         # The blob rides at most one reading every SENSOR_BLOB_MIN_SECONDS -- see
@@ -3902,9 +3977,6 @@ def save_and_emit_temp(machine, temp, uptime_seconds=None, sensors=None, timesta
         sensors_json = (json.dumps(sensors)
                         if sensors and _should_store_sensor_blob(machine_name, timestamp_epoch)
                         else None)
-        # Promote the chartable metrics from THIS report's sensor block into their own
-        # columns, each gated by its collection toggle -- a toggled-off metric is NULL.
-        reading_metrics = metrics_for_storage(sensors)
         enqueue_reading(timestamp_str, timestamp_epoch, machine_name, temp_value,
                         sensors_json, metrics=reading_metrics)
 
