@@ -3646,14 +3646,12 @@ def init_db():
         conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_readings_unique ON readings(ts_epoch, machine, temp)"
         )
-        # The same de-duplication for a reading with no temperature (hub 1.194.3). SQLite
-        # treats every NULL as distinct in a unique index, so idx_readings_unique lets a
-        # backfill that is sent twice store a sensorless PC's reading twice; this one keys
-        # those rows on the moment and the machine alone.
-        conn.execute(
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_readings_unique_notemp "
-            "ON readings(ts_epoch, machine) WHERE temp IS NULL"
-        )
+        # No partial unique index for readings with no temperature, though 1.194.3 made one
+        # (idx_readings_unique_notemp) and a hub that finished that release keeps it. SQLite
+        # builds any new index by scanning the whole table, and here that is tens of gigabytes
+        # of sensor blobs read before the web server starts -- the same outage 1.194.3's copy
+        # caused, only shorter. What it bought was de-duplicating a sensorless reading that a
+        # backfill sends twice, which costs one extra point on a chart.
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS imported_days (

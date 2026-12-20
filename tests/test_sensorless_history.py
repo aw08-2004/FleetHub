@@ -14,7 +14,8 @@ response a 200. Asserted here:
 - a sensorless report with a sensor block is stored with temp NULL and its metrics, and the
   history endpoint serves those metrics for the past hour;
 - a report with neither a temperature nor a sensor block still writes nothing;
-- a sensorless reading sent twice (a backfill retried) is stored once.
+- starting on an existing hub creates no new index, because SQLite builds one by scanning the
+  whole table -- tens of gigabytes of sensor blobs before the web server starts.
 
 Imports app the way test_history_window.py does (env + cwd set before import).
 """
@@ -127,9 +128,11 @@ def test_existing_table_is_rebuilt():
     check("metric values were kept",
           conn.execute("SELECT cpu_load_pct FROM readings WHERE id = 42").fetchone()[0] == 41.0)
     indexes = {row["name"] for row in conn.execute("PRAGMA index_list(readings)")}
-    check("the indexes are back",
-          {"idx_readings_ts_epoch", "idx_readings_machine_ts", "idx_readings_unique",
-           "idx_readings_unique_notemp"} <= indexes)
+    check("the indexes the hub needs are there",
+          {"idx_readings_ts_epoch", "idx_readings_machine_ts", "idx_readings_unique"} <= indexes)
+    check("no index was built that the old table did not have, beyond the hub's own three",
+          indexes - {"idx_readings_unique", "idx_readings_ts_epoch",
+                     "idx_readings_machine_ts"} == set())
     check("the table was changed in place, not copied (same root page)",
           conn.execute("SELECT rootpage FROM sqlite_master WHERE type = 'table' "
                        "AND name = 'readings'").fetchone()[0] == rootpage)
@@ -200,20 +203,23 @@ def test_empty_report_writes_nothing():
           len(rows) == 1 and rows[0]["temp"] == 44.0)
 
 
-def test_sensorless_backfill_is_stored_once():
-    print("\n-- a sensorless reading sent twice is one row --")
-    record = (("2026-01-01 00:00:00", 1_767_225_600, "TWICE-PC", None, None)
-              + app._metric_values_tuple({"cpu_load_pct": 9.0}))
-    app.write_readings_batch([record])
-    app.write_readings_batch([record])
-    check("one row", len(_rows("TWICE-PC")) == 1)
+def test_start_builds_no_index_on_an_existing_hub():
+    print("\n-- a hub that already has its indexes builds none at start --")
+    with app.get_db_conn() as conn:
+        before = {row["name"] for row in conn.execute("PRAGMA index_list(readings)")}
+    app.init_db()
+    with app.get_db_conn() as conn:
+        after = {row["name"] for row in conn.execute("PRAGMA index_list(readings)")}
+    check("the same indexes before and after a start", before == after)
+    check("no partial index for temp-less rows (it would scan the whole table)",
+          "idx_readings_unique_notemp" not in after)
 
 
 def main():
     test_existing_table_is_rebuilt()
     test_sensorless_report_keeps_history()
     test_empty_report_writes_nothing()
-    test_sensorless_backfill_is_stored_once()
+    test_start_builds_no_index_on_an_existing_hub()
     print(f"\n==== {PASS} passed, {FAIL} failed ====")
     return 1 if FAIL else 0
 
