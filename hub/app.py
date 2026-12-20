@@ -180,7 +180,7 @@ if _env_acl_note:
 # the beta branch, which this once counted from, was retired on 2026-11-24).
 # Restart the hub service after; it is shown in the dashboard header so a stale/un-restarted
 # deployment is obvious at a glance.
-HUB_VERSION = "1.194.1"
+HUB_VERSION = "1.194.2"
 CHECK_INTERVAL = 5
 SPIKE_THRESHOLD = 10
 LHM_URL = "http://localhost:8085/data.json"
@@ -4406,7 +4406,7 @@ def query_raw_history(start_epoch, end_epoch, machine, limit, column="temp",
     # a panel shows a gap rather than a fabricated 0. `temp` is NOT NULL, so this is a no-op
     # for the default.
     sql = f"""
-        SELECT machine, ts_text, {column} AS value
+        SELECT machine, ts_text, ts_epoch, {column} AS value
         FROM readings
         WHERE ts_epoch >= ? AND ts_epoch <= ? AND {column} IS NOT NULL
     """
@@ -4430,6 +4430,11 @@ def query_raw_history(start_epoch, end_epoch, machine, limit, column="temp",
     for row in rows:
         history[row["machine"]].appendleft({
             "x": row["ts_text"],
+            # **The browser charts by `ts`, never by `x`.** `x` is the hub's own wall clock,
+            # and a hub in Docker keeps UTC: read as the browser's local time, every point
+            # landed hours away from where it happened. An epoch means one instant
+            # everywhere, the same one the live socket already sends.
+            "ts": int(row["ts_epoch"]),
             "y": round(float(row["value"]), 1),
         })
     return {machine_name: list(points) for machine_name, points in history.items()}
@@ -4469,6 +4474,7 @@ def query_bucketed_history(start_epoch, end_epoch, machine, limit, bucket_second
         bucket_time = datetime.fromtimestamp(int(row["bucket_epoch"]))
         history[row["machine"]].appendleft({
             "x": to_timestamp_str(bucket_time),
+            "ts": int(row["bucket_epoch"]),
             "y": round(float(row["avg_value"]), 1),
             "min": round(float(row["min_value"]), 1),
             "max": round(float(row["max_value"]), 1),
