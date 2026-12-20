@@ -7,8 +7,10 @@ missing -- stored no CPU load, memory, disk or network history at all. Its cards
 somebody had the page open and the 1 h, 6 h and 24 h ranges came back empty, with every
 response a 200. Asserted here:
 
-- an existing hub's table is rebuilt so `temp` may be NULL, keeping every row and id, and
-  the rebuild runs once;
+- an existing hub's `temp` becomes nullable **in place** -- the same table b-tree, nothing
+  copied -- keeping every row and id, and only once (1.194.3 copied the whole table before
+  the web server started, and a hub with gigabytes of sensor blobs did not come back up);
+- a table definition it does not recognise is left alone, without raising, so the hub starts;
 - a sensorless report with a sensor block is stored with temp NULL and its metrics, and the
   history endpoint serves those metrics for the past hour;
 - a report with neither a temperature nor a sensor block still writes nothing;
@@ -88,7 +90,7 @@ def _temp_notnull(conn):
 
 
 def test_existing_table_is_rebuilt():
-    print("\n-- a hub created before 1.194.3 gets a nullable temp, every row kept --")
+    print("\n-- a hub created before 1.194.3 gets a nullable temp in place, every row kept --")
     old_path = os.path.join(_TMPDIR, "old_hub.db")
     conn = sqlite3.connect(old_path)
     conn.row_factory = sqlite3.Row
@@ -103,11 +105,13 @@ def test_existing_table_is_rebuilt():
     for i in range(500):
         conn.execute("INSERT INTO readings(ts_text, ts_epoch, machine, temp, cpu_load_pct) "
                      "VALUES (?, ?, 'OLD-PC', 50.0, ?)", (f"t{i}", 1_700_000_000 + i, float(i % 100)))
-    conn.execute("DELETE FROM readings WHERE id = 7")   # a gap the rebuild must not renumber
+    conn.execute("DELETE FROM readings WHERE id = 7")   # a gap a copy would be tempted to renumber
     conn.commit()
+    rootpage = conn.execute(
+        "SELECT rootpage FROM sqlite_master WHERE type = 'table' AND name = 'readings'").fetchone()[0]
     conn.close()
 
-    # Through init_db itself, so the index recreation after the rebuild is covered too.
+    # Through init_db itself, so the indexes around the change are covered too.
     # mock.patch.object rather than pytest's monkeypatch, as in test_sensorless_agents.py:
     # the house runner executes this file as a script, where there are no fixtures.
     with mock.patch.object(app, "DB_PATH", old_path):
@@ -126,12 +130,36 @@ def test_existing_table_is_rebuilt():
     check("the indexes are back",
           {"idx_readings_ts_epoch", "idx_readings_machine_ts", "idx_readings_unique",
            "idx_readings_unique_notemp"} <= indexes)
-    check("no leftover rebuild table",
-          conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'readings_rebuild'").fetchone() is None)
+    check("the table was changed in place, not copied (same root page)",
+          conn.execute("SELECT rootpage FROM sqlite_master WHERE type = 'table' "
+                       "AND name = 'readings'").fetchone()[0] == rootpage)
+    check("the database is sound after the schema edit",
+          conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok")
     conn.execute("INSERT INTO readings(ts_text, ts_epoch, machine, temp) VALUES ('x', 1, 'VM', NULL)")
     check("a row with no temperature now fits", True)
     conn.row_factory = sqlite3.Row
-    check("a second start does not rebuild again", app.make_readings_temp_nullable(conn) is False)
+    check("a second start changes nothing", app.make_readings_temp_nullable(conn) is False)
+    conn.close()
+
+    print("\n-- a table definition it does not recognise is left alone, and nothing raises --")
+    odd_path = os.path.join(_TMPDIR, "odd_hub.db")
+    conn = sqlite3.connect(odd_path)
+    conn.row_factory = sqlite3.Row
+    # NOT NULL written as a table constraint the pattern cannot see: a column-level
+    # NOT NULL on `temp` that is not spelled "temp REAL NOT NULL".
+    conn.execute("""CREATE TABLE readings (id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts_text TEXT NOT NULL, ts_epoch INTEGER NOT NULL, machine TEXT NOT NULL,
+        temp DOUBLE NOT NULL)""")
+    conn.commit()
+    try:
+        changed = app.make_readings_temp_nullable(conn)
+        raised = False
+    except Exception:
+        changed, raised = None, True
+    check("it does not raise", not raised)
+    check("it reports no change", changed is False)
+    check("temp is still NOT NULL there", _temp_notnull(conn) == 1)
+    check("no transaction is left open", not conn.in_transaction)
     conn.close()
 
     with app.get_db_conn() as fresh:

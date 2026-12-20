@@ -129,11 +129,20 @@ over the stable one. A box that fails stays open with what went wrong written ne
 the fix is a PR into `main` like anything else. The boxes below from before 2026-11-24 are owed
 on the production hub (or the named agent), as each send note says.
 
+### Hub starts at once after the readings change   ·   hub 1.194.4
+
+Replaces 1.194.3's table copy with an in-place schema change. Test hub that was on 1.194.2 or
+earlier, with a few weeks of readings:
+- [ ] Update to 1.194.4: the console is back within seconds of the service starting, and the
+  hub log shows `readings.temp may now be empty` once.
+- [ ] Restart the service: the line does not appear again, and the console comes back as fast.
+- [ ] The 1.194.3 boxes below, on this version.
+
 ### History for a PC without a CPU temperature   ·   hub 1.194.3
 
 Test hub, with a PC whose Temperature card shows no reading:
-- [ ] The hub log at the first start of 1.194.3 shows the one-time readings rebuild, and other
-  machine pages still show their earlier history.
+- [ ] Other machine pages still show their earlier history after the update (check on 1.194.4:
+  1.194.3's start-up copy kept hubs with large databases down, see above).
 - [ ] An hour after the update, that PC's 1 h pill shows the hour of CPU load and memory
   without the page having been open.
 - [ ] Its Temperature card and temperature chart still show no reading, not 0 °C.
