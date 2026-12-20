@@ -22,6 +22,7 @@ import sys
 import tempfile
 import time
 from datetime import datetime, timezone
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hub"))
 
@@ -107,12 +108,10 @@ def test_existing_table_is_rebuilt():
     conn.close()
 
     # Through init_db itself, so the index recreation after the rebuild is covered too.
-    real_path = app.DB_PATH
-    app.DB_PATH = old_path
-    try:
+    # mock.patch.object rather than pytest's monkeypatch, as in test_sensorless_agents.py:
+    # the house runner executes this file as a script, where there are no fixtures.
+    with mock.patch.object(app, "DB_PATH", old_path):
         app.init_db()
-    finally:
-        app.DB_PATH = real_path
 
     conn = sqlite3.connect(old_path)
     conn.row_factory = sqlite3.Row

@@ -3927,6 +3927,30 @@ def persist_live_status(machine, temp, uptime_seconds):
              to_timestamp_str(datetime.now())),
         )
 
+def _store_reading(machine_name, timestamp_str, timestamp_epoch, temp_value, sensors):
+    """Queue this report's readings row, when it has anything to keep: a temperature, or at
+    least one metric from its sensor block (save_and_emit_temp says why a sensorless report
+    counts). Split out of save_and_emit_temp in hub 1.194.3 to keep that function under
+    SonarCloud's complexity limit."""
+    # Promote the chartable metrics from THIS report's sensor block into their own
+    # columns, each gated by its collection toggle -- a toggled-off metric is NULL.
+    reading_metrics = metrics_for_storage(sensors)
+    if temp_value is None and all(v is None for v in reading_metrics.values()):
+        return
+    # The CSV archive holds temperature only, so a sensorless row has nothing for it.
+    if WRITE_CSV_ARCHIVE and temp_value is not None:
+        append_csv_archive(timestamp_str, machine_name, temp_value)
+    # The blob rides at most one reading every SENSOR_BLOB_MIN_SECONDS -- see
+    # _should_store_sensor_blob for why, and why the charts do not notice. The METRICS are
+    # extracted from every report regardless, so a machine reporting at 1 Hz because
+    # somebody is watching it stores 1 Hz history.
+    sensors_json = (json.dumps(sensors)
+                    if sensors and _should_store_sensor_blob(machine_name, timestamp_epoch)
+                    else None)
+    enqueue_reading(timestamp_str, timestamp_epoch, machine_name, temp_value,
+                    sensors_json, metrics=reading_metrics)
+
+
 def save_and_emit_temp(machine, temp, uptime_seconds=None, sensors=None, timestamp_epoch=None,
                        companion_version=None):
     machine_name = str(machine).strip()
@@ -3962,23 +3986,7 @@ def save_and_emit_temp(machine, temp, uptime_seconds=None, sensors=None, timesta
     timestamp_str = to_timestamp_str(reading_dt)
     timestamp_epoch = to_epoch_seconds(reading_dt)
 
-    # Promote the chartable metrics from THIS report's sensor block into their own
-    # columns, each gated by its collection toggle -- a toggled-off metric is NULL.
-    reading_metrics = metrics_for_storage(sensors)
-    if temp_value is not None or any(v is not None for v in reading_metrics.values()):
-        # The CSV archive holds temperature only, so a sensorless row has nothing for it.
-        if WRITE_CSV_ARCHIVE and temp_value is not None:
-            append_csv_archive(timestamp_str, machine_name, temp_value)
-
-        # The blob rides at most one reading every SENSOR_BLOB_MIN_SECONDS -- see
-        # _should_store_sensor_blob for why, and why the charts do not notice. The METRICS
-        # below are extracted from every report regardless, so a machine reporting at 1 Hz
-        # because somebody is watching it stores 1 Hz history.
-        sensors_json = (json.dumps(sensors)
-                        if sensors and _should_store_sensor_blob(machine_name, timestamp_epoch)
-                        else None)
-        enqueue_reading(timestamp_str, timestamp_epoch, machine_name, temp_value,
-                        sensors_json, metrics=reading_metrics)
+    _store_reading(machine_name, timestamp_str, timestamp_epoch, temp_value, sensors)
 
     # Backfilled (historical) readings go into history only; they must not clobber
     # the "current" live-status caches with a stale value.
@@ -4475,8 +4483,9 @@ def query_raw_history(start_epoch, end_epoch, machine, limit, column="temp",
                       allowed_machines=None):
     column = _history_column(column)
     # Metric columns are nullable (older readings, or a toggled-off metric); skip NULLs so
-    # a panel shows a gap rather than a fabricated 0. `temp` is NOT NULL, so this is a no-op
-    # for the default.
+    # a panel shows a gap rather than a fabricated 0. `temp` is nullable too since hub
+    # 1.194.3, and this filter is what keeps a sensorless PC's rows out of its temperature
+    # series instead of drawing them as 0 °C.
     sql = f"""
         SELECT machine, ts_text, ts_epoch, {column} AS value
         FROM readings
