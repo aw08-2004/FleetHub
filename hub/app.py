@@ -180,7 +180,7 @@ if _env_acl_note:
 # the beta branch, which this once counted from, was retired on 2026-11-24).
 # Restart the hub service after; it is shown in the dashboard header so a stale/un-restarted
 # deployment is obvious at a glance.
-HUB_VERSION = "1.194.3"
+HUB_VERSION = "1.194.4"
 CHECK_INTERVAL = 5
 SPIKE_THRESHOLD = 10
 LHM_URL = "http://localhost:8085/data.json"
@@ -3536,63 +3536,81 @@ def get_oldest_reading_datetime():
         return None
     return datetime.fromtimestamp(int(min_epoch))
 
+_TEMP_NOT_NULL = re.compile(r"(\btemp\s+REAL)\s+NOT\s+NULL\b", re.IGNORECASE)
+
+
 def make_readings_temp_nullable(conn):
-    """Rebuild `readings` so `temp` may be NULL, once, on a hub created before 1.194.3.
+    """Let `readings.temp` be NULL on a hub created before 1.194.3, in place and instantly.
 
     **A PC with no CPU temperature had no history at all.** `temp` was NOT NULL and every
-    metric rides the same row, so a sensorless PC (a VM, or a desktop whose sensor driver is
-    missing) stored no CPU load, memory, disk or network history either: its machine page
-    filled only from the live feed while somebody had it open, and the 1 h / 6 h / 24 h ranges
-    were empty. SQLite cannot drop a NOT NULL constraint in place, so this is its documented
-    table rebuild: create, copy, drop, rename, in one transaction. Every row and id is kept.
-    The caller recreates the indexes afterwards.
+    metric rides the same row, so a sensorless PC stored no CPU load, memory, disk or network
+    history either (hub 1.194.3, see save_and_emit_temp).
 
-    Returns True when it rebuilt. Costs one copy of the table, at the first start of 1.194.3
-    only -- about three seconds for three million rows, plus the indexes after it -- and free
-    disk for a second copy while it runs. A no-op from then on."""
+    **1.194.3 did this by copying the whole table, and that kept hubs from starting.** The
+    copy ran inside init_db, before the web server, and `readings` holds a full sensor blob
+    every ten seconds per PC (SENSOR_BLOB_MIN_SECONDS) for thirty days: many gigabytes on a
+    real hub. The console stayed down for as long as the copy took, the copy needed free disk
+    for a second table plus a WAL as large, and a service restart -- what an operator does
+    when the console will not come back -- threw the copy away and started it over. Found on
+    the owner's hub the evening 1.194.3 shipped.
+
+    So this is SQLite's documented in-place procedure for dropping a NOT NULL constraint
+    (lang_altertable.html, "Making Other Kinds Of Table Schema Changes"): rewrite the table's
+    CREATE statement in sqlite_schema and bump schema_version, in one write transaction. No
+    row is read or written, so it takes the same moment on a 20 GB table as on an empty one,
+    and the table needs no index rebuild afterwards.
+
+    Rejected: keeping the copy and running it on a background thread. It would still need the
+    disk, still restart on every service restart, and leave the first hours of a release
+    writing into a table that is about to be replaced.
+
+    Returns True when it changed the schema. **Never raises and never copies.** If the CREATE
+    statement is not in the expected shape, or this SQLite refuses writable_schema, it logs
+    and leaves `temp` NOT NULL: a sensorless reading is then dropped by the INSERT OR IGNORE
+    exactly as before 1.194.3, and the hub still starts."""
+    def current_sql():
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'readings'"
+        ).fetchone()
+        return row[0] if row else None
+
     def temp_is_not_null():
-        info = conn.execute("PRAGMA table_info(readings)").fetchall()
-        temp = next((col for col in info if col["name"] == "temp"), None)
-        return info, bool(temp is not None and temp["notnull"])
+        return any(col["name"] == "temp" and col["notnull"]
+                   for col in conn.execute("PRAGMA table_info(readings)"))
 
-    info, needed = temp_is_not_null()
-    if not needed:
+    if not temp_is_not_null():
         return False
-    started = time.time()
-    conn.execute("BEGIN IMMEDIATE")
     try:
-        # Asked again under the write lock: a second process starting at the same moment
-        # waits here, and must find the rebuild done rather than copy the table twice.
-        info, needed = temp_is_not_null()
-        if not needed:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            # Asked again under the write lock, in case another process got there first.
+            sql = current_sql()
+            if not temp_is_not_null() or not sql:
+                conn.rollback()
+                return False
+            new_sql, count = _TEMP_NOT_NULL.subn(r"\1", sql, count=1)
+            if count != 1:
+                conn.rollback()
+                print("[db] readings.temp is NOT NULL in an unexpected table definition; "
+                      "left as it is, so PCs without a CPU temperature keep no history.")
+                return False
+            version = conn.execute("PRAGMA schema_version").fetchone()[0]
+            conn.execute("PRAGMA writable_schema = ON")
+            conn.execute(
+                "UPDATE sqlite_master SET sql = ? WHERE type = 'table' AND name = 'readings'",
+                (new_sql,))
+            # Tells every other connection that the schema changed, as the procedure asks.
+            conn.execute(f"PRAGMA schema_version = {int(version) + 1}")
+            conn.execute("PRAGMA writable_schema = OFF")
+            conn.commit()
+        except Exception:
             conn.rollback()
-            return False
-        definitions = []
-        names = []
-        for col in info:
-            # Names and types come from this database's own schema, never from a request.
-            name = col["name"].replace('"', '""')
-            names.append(f'"{name}"')
-            if col["pk"]:
-                definitions.append(f'"{name}" INTEGER PRIMARY KEY AUTOINCREMENT')
-                continue
-            definition = f'"{name}" {col["type"]}'.rstrip()
-            if col["notnull"] and col["name"] != "temp":
-                definition += " NOT NULL"
-            definitions.append(definition)
-        column_list = ", ".join(names)
-        conn.execute("DROP TABLE IF EXISTS readings_rebuild")
-        conn.execute(f"CREATE TABLE readings_rebuild ({', '.join(definitions)})")
-        conn.execute(f"INSERT INTO readings_rebuild ({column_list}) "
-                     f"SELECT {column_list} FROM readings")
-        conn.execute("DROP TABLE readings")
-        conn.execute("ALTER TABLE readings_rebuild RENAME TO readings")
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    print(f"[db] readings.temp may now be empty, so PCs without a CPU temperature keep "
-          f"history ({time.time() - started:.1f}s).")
+            raise
+    except Exception as e:
+        print(f"[db] Could not let readings.temp be empty ({e}); left as it is, so PCs "
+              "without a CPU temperature keep no history. The hub runs normally otherwise.")
+        return False
+    print("[db] readings.temp may now be empty, so PCs without a CPU temperature keep history.")
     return True
 
 
@@ -3620,21 +3638,20 @@ def init_db():
         for _metric_col in READING_METRIC_COLUMNS:
             if _metric_col not in existing_reading_columns:
                 conn.execute(f"ALTER TABLE readings ADD COLUMN {_metric_col} REAL")
-        # Before the indexes, because a rebuild drops the old table and its indexes with it.
+        # Before the indexes only by history: since 1.194.4 this edits the schema in place and
+        # drops nothing, so the indexes below are untouched either way.
         make_readings_temp_nullable(conn)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_readings_ts_epoch ON readings(ts_epoch)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_readings_machine_ts ON readings(machine, ts_epoch)")
         conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_readings_unique ON readings(ts_epoch, machine, temp)"
         )
-        # The same de-duplication for a reading with no temperature (hub 1.194.3). SQLite
-        # treats every NULL as distinct in a unique index, so idx_readings_unique lets a
-        # backfill that is sent twice store a sensorless PC's reading twice; this one keys
-        # those rows on the moment and the machine alone.
-        conn.execute(
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_readings_unique_notemp "
-            "ON readings(ts_epoch, machine) WHERE temp IS NULL"
-        )
+        # No partial unique index for readings with no temperature, though 1.194.3 made one
+        # (idx_readings_unique_notemp) and a hub that finished that release keeps it. SQLite
+        # builds any new index by scanning the whole table, and here that is tens of gigabytes
+        # of sensor blobs read before the web server starts -- the same outage 1.194.3's copy
+        # caused, only shorter. What it bought was de-duplicating a sensorless reading that a
+        # backfill sends twice, which costs one extra point on a chart.
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS imported_days (
