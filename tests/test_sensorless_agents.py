@@ -6,7 +6,8 @@ see.** A Windows Sandbox and a cloud-GPU VM enrolled, heartbeated and showed onl
 machine's identity row only from /api/report, and the agent sent no report at all without a
 CPU temperature, which no VM has. Each half is asserted here against what the hub serves:
 
-- a report with `temp: null` is accepted and lists the machine, without inventing a reading;
+- a report with `temp: null` is accepted and lists the machine, without inventing a reading
+  (its history, when it sends metrics, is test_sensorless_history.py's);
 - an enrollment that has never reported is listed anyway, online while it heartbeats;
 - and the opposite mistake -- a name nobody enrolled -- gets no machine page and no
   command, instead of an empty page whose buttons queue work for nobody.
@@ -72,7 +73,9 @@ def test_null_temp_report():
                    serial_number="VM-SERIAL-0001", os_caption="Microsoft Windows 11 Enterprise",
                    uptime_seconds=120)
     check("the report is accepted", r.status_code == 200)
-    check("...without queueing a reading -- readings.temp has no honest value for it",
+    # No temperature and no sensor block leaves nothing to keep. A report that does carry a
+    # sensor block is stored with temp NULL since hub 1.194.2 (test_sensorless_history.py).
+    check("...without queueing a reading -- it carries neither a temperature nor a metric",
           not enqueue.called)
     row = listed("SANDBOX-VM")
     check("...and the machine is in Inventory", row is not None)
