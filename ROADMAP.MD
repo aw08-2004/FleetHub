@@ -129,6 +129,17 @@ over the stable one. A box that fails stays open with what went wrong written ne
 the fix is a PR into `main` like anything else. The boxes below from before 2026-11-24 are owed
 on the production hub (or the named agent), as each send note says.
 
+### Overview cards keep their own height   ·   hub 1.194.5
+
+The Overview is two column stacks now (live tiles, Storage, Posture on the left; profile,
+Cooling, Drive encryption on the right) instead of grid rows that stretched a card to its
+neighbour. On the test hub:
+- [ ] A PC with Drive encryption shown: Storage sits right under GPU and Memory, no empty band
+  between them, and Storage is only as tall as its disks.
+- [ ] A PC with no fans, no posture and no encryption: nothing leaves a gap on either side.
+- [ ] A narrow window (or the phone): one column in the order live tiles, profile, Storage,
+  Cooling, Posture, encryption.
+
 ### Hub starts at once after the readings change   ·   hub 1.194.4
 
 Replaces 1.194.3's table copy with an in-place schema change. Test hub that was on 1.194.2 or
