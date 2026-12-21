@@ -185,8 +185,52 @@
        them; and a dense one-line header strip (variant C), which truncated the OU and model
        on a laptop-width window. Every id machine.js wrote before is kept, so the live socket
        updates exactly the elements it always did. #}
+
+    {# Everything below the live tiles (hub 1.189.0, variant "G1" of the layout review).
+       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+       Two kinds of thing, drawn two ways. What is short and is read on every visit --
+       disks, fans, the posture checklist, the encryption state -- is a TILE: no fold,
+       sized by what it holds, stacked in its column of the board below. What
+       is long, costs the machine work to fetch, or is dangerous is a DRAWER: a full-width
+       <details> that keeps its fold memory, its lazy load and its default state.
+
+       The drawers are not tiles for three reasons that are each load-bearing. Processes
+       and Sensors make the AGENT sample only while open (processes.js, machine.js), so an
+       always-visible "top processes" tile -- variant G1 as drawn -- would have put every
+       open machine page on a permanent sampling loop. Location and Apps are fetched on
+       open. Lock and wipe must start closed and come last, which a tile cannot.
+
+       Rejected along the way: rings for everything (variant F), which made a disk, a
+       checklist and a fan all look like the same kind of number, and themed groups with
+       headings (E2), which were the old sections again. #}
+    {# One board, two columns that each stack on their own (hub 1.194.5).
+       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+       The live tiles and the profile used to share one grid row, and the tiles under them
+       were a second grid. A grid row is as tall as its tallest cell, so the profile, always
+       the tallest thing up there, left an empty band under GPU and Memory, and Storage was
+       stretched to the height of the Drive encryption tile beside it: three volumes with an
+       escrow line each made Storage twice its own height, most of it empty card. Reported
+       with a screenshot on 2026-12-21.
+
+       Now the left column is the live tiles, Storage and Posture, and the right column is
+       the profile, Cooling and Drive encryption -- the same 2/3 and 1/3 widths the wide and
+       narrow tiles already had -- and each column is a plain stack. A card is as tall as
+       what it holds, and the next one starts right under it whatever the other column does.
+       A hidden tile simply leaves its stack, so the old `dense` back-fill has nothing to do.
+
+       Below the two-column width both wrappers are `display: contents` and `order` puts the
+       cards back in one column in the old reading order: live, profile, Storage, Cooling,
+       Posture, encryption. Keyboard order follows the markup there, so Tab reaches Storage
+       and Posture before the profile's copy buttons; neither of them holds a control.
+
+       Rejected: `align-self: start` on the old grids, which only moves the empty band from
+       inside Storage to under it; `grid-template-rows: masonry`, which no shipping browser
+       supports outside a flag; CSS multi-column, which fills top to bottom and can split a
+       card across two columns; and a script that measures and places the cards, which is a
+       layout engine to maintain for what two flex stacks already do. #}
     <div class="bento-host">
-    <div class="bento">
+    <div class="ov-board">
+    <div class="ov-board__main">
         <div class="bento__live">
             <div class="card stat-card bento-tile" id="card-cpu">
                 <svg class="gauge" viewBox="0 0 64 64" aria-hidden="true">
@@ -233,6 +277,34 @@
             </div>
         </div>
 
+    {# Live per-disk space usage, one tile per volume, built by machine.js from the
+       diagnostics `disks` list. Live state rather than history, so it is a card and not a
+       chart panel -- how many disks a machine has is per-machine and changes over its life. #}
+    <section class="card stat-card ov-tile ov-tile--wide" id="card-storage">
+        <div class="ov-tile__head">
+            <span class="stat-card__label">{{ t('machine.storage') }}</span>
+        </div>
+        <div class="disk-grid" id="disk-grid"></div>
+        <div id="disk-empty" class="stat-card__meta">{{ t('machine.no_disks') }}</div>
+    </section>
+
+    {# Security posture (roadmap #25 D): one row per check, each passed, failed or unknown and
+       labelled with the CIS Controls IG1 safeguard it is evidence for. Hidden on a machine
+       that has never sent a posture, the encryption card's rule above and for its reason: an
+       empty compliance card reads as a finding. Open by default, because "is this PC
+       compliant" is a question somebody came to this page with. #}
+    <section class="card stat-card ov-tile ov-tile--wide" id="card-posture" hidden>
+        <div class="ov-tile__head">
+            <span class="stat-card__label">{{ t('posture.title') }}</span>
+            <span class="stat-card__meta" id="posture-summary"></span>
+        </div>
+        <p class="stat-card__meta">{{ t('posture.intro') }} <span id="posture-reported"></span></p>
+        <div class="table-scroll" id="posture-body"></div>
+        <p class="stat-card__meta" id="posture-error" hidden></p>
+    </section>
+    </div>
+
+    <div class="ov-board__side">
         {# The profile: what this PC IS. Label left, value right in mono, one line each and
            ellipsised. The full value is the row's title and what the copy button copies. #}
         <div class="card stat-card bento__profile">
@@ -264,38 +336,6 @@
             <div class="stat-card__meta" id="stat-channel">{{ t('machine.channel', value=t('machine.unknown')) }}</div>
             <div class="stat-card__meta bento__note" id="stat-channel-note" hidden></div>
         </div>
-    </div>
-    </div>
-
-    {# Everything below the live tiles (hub 1.189.0, variant "G1" of the layout review).
-       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-       Two kinds of thing, drawn two ways. What is short and is read on every visit --
-       disks, fans, the posture checklist, the encryption state -- is a TILE: no fold,
-       sized by what it holds, flowing into the gaps a hidden tile leaves (`dense`). What
-       is long, costs the machine work to fetch, or is dangerous is a DRAWER: a full-width
-       <details> that keeps its fold memory, its lazy load and its default state.
-
-       The drawers are not tiles for three reasons that are each load-bearing. Processes
-       and Sensors make the AGENT sample only while open (processes.js, machine.js), so an
-       always-visible "top processes" tile -- variant G1 as drawn -- would have put every
-       open machine page on a permanent sampling loop. Location and Apps are fetched on
-       open. Lock and wipe must start closed and come last, which a tile cannot.
-
-       Rejected along the way: rings for everything (variant F), which made a disk, a
-       checklist and a fan all look like the same kind of number, and themed groups with
-       headings (E2), which were the old sections again. #}
-    <div class="bento-host">
-    <div class="ov-tiles">
-    {# Live per-disk space usage, one tile per volume, built by machine.js from the
-       diagnostics `disks` list. Live state rather than history, so it is a card and not a
-       chart panel -- how many disks a machine has is per-machine and changes over its life. #}
-    <section class="card stat-card ov-tile ov-tile--wide" id="card-storage">
-        <div class="ov-tile__head">
-            <span class="stat-card__label">{{ t('machine.storage') }}</span>
-        </div>
-        <div class="disk-grid" id="disk-grid"></div>
-        <div id="disk-empty" class="stat-card__meta">{{ t('machine.no_disks') }}</div>
-    </section>
 
     {# Live per-fan speeds, built by machine.js from the diagnostics `fans` list -- same
        reasoning as the Storage card above: a per-machine list of live readings, not a
@@ -306,21 +346,6 @@
         </div>
         <div class="fan-grid" id="fan-grid"></div>
         <div id="fan-empty" class="stat-card__meta">{{ t('machine.no_fans') }}</div>
-    </section>
-
-    {# Security posture (roadmap #25 D): one row per check, each passed, failed or unknown and
-       labelled with the CIS Controls IG1 safeguard it is evidence for. Hidden on a machine
-       that has never sent a posture, the encryption card's rule above and for its reason: an
-       empty compliance card reads as a finding. Open by default, because "is this PC
-       compliant" is a question somebody came to this page with. #}
-    <section class="card stat-card ov-tile ov-tile--wide" id="card-posture" hidden>
-        <div class="ov-tile__head">
-            <span class="stat-card__label">{{ t('posture.title') }}</span>
-            <span class="stat-card__meta" id="posture-summary"></span>
-        </div>
-        <p class="stat-card__meta">{{ t('posture.intro') }} <span id="posture-reported"></span></p>
-        <div class="table-scroll" id="posture-body"></div>
-        <p class="stat-card__meta" id="posture-error" hidden></p>
     </section>
 
     {# Drive encryption and recovery-key escrow -- roadmap #19.
@@ -353,6 +378,7 @@
             <p class="stat-card__meta">{{ t('bitlocker.key_warning') }}</p>
         </div>
     </section>
+    </div>
     </div>
     </div>
 

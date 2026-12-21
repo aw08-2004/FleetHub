@@ -1,8 +1,18 @@
-/* ============ Overview bento (hub 1.189.0) ============ */
+/* ============ Overview board (hub 1.189.0, columns since 1.194.5) ============ */
 /* Live tiles in a two-column grid on the left, the device profile as one tall tile on the
-   right. The profile is its own grid column rather than a tile spanning rows, so a GPU or
+   right. The profile is in its own column rather than a tile spanning rows, so a GPU or
    Memory tile appearing or vanishing reflows the LEFT side only -- the old flat grid moved
    the identity card between rows from one machine to the next.
+
+   Since 1.194.5 the tiles that used to be a second grid underneath (Storage, Cooling,
+   Posture, Drive encryption) are in the same two columns, and each column is a flex stack,
+   not a grid row. A row is as tall as its tallest cell: the profile left an empty band
+   under GPU and Memory, and Storage was stretched to the height of the encryption tile
+   beside it. In a stack every card is as tall as what it holds. The template comment above
+   `.ov-board` has the alternatives that were tried.
+
+   Below the two-column width the column wrappers are `display: contents`, so their cards
+   become items of the board itself, and `order` restores the one-column reading order.
 
    A container query, not a media query, for the reason dashboard.css gives: the width
    that matters moves with the sidebar independently of the viewport. */
@@ -10,10 +20,40 @@
     container-type: inline-size;
 }
 
-.bento {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+.ov-board {
+    display: flex;
+    flex-direction: column;
     gap: var(--space-4);
+}
+
+.ov-board__main,
+.ov-board__side {
+    display: contents;
+}
+
+.ov-board .bento__live { order: 1; }
+.ov-board .bento__profile { order: 2; }
+.ov-board #card-storage { order: 3; }
+.ov-board #card-cooling { order: 4; }
+.ov-board #card-posture { order: 5; }
+.ov-board #card-bitlocker { order: 6; }
+
+@container (min-width: 860px) {
+    .ov-board {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+        /* The columns must not stretch each other either: `start` keeps the shorter one
+           its own height rather than an invisible box as tall as the other. */
+        align-items: start;
+    }
+
+    .ov-board__main,
+    .ov-board__side {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+        min-width: 0;
+    }
 }
 
 .bento__live {
@@ -27,16 +67,13 @@
     .bento__live { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@container (min-width: 860px) {
-    .bento { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); }
-}
-
-.bento .stat-card {
+.bento__live .stat-card,
+.ov-board .bento__profile {
     padding: var(--space-4) var(--space-5);
 }
 
 /* The hot-temperature tint keeps its colour, not its 32px value size, inside a tile. */
-.bento .bento-tile__value.stat-card__value {
+.bento__live .bento-tile__value.stat-card__value {
     font-size: var(--text-lg);
     margin-bottom: var(--space-1);
 }
@@ -118,27 +155,13 @@
     margin-top: var(--space-2);
 }
 
-/* ============ The tiles under the live bento (hub 1.189.0, variant G1) ============ */
-/* Storage, Cooling, Posture and BitLocker as tiles in one grid. `dense` lets a narrow tile
-   back-fill the hole a hidden one leaves -- most PCs report no posture and no BitLocker,
-   many laptops no fans -- so the grid closes up instead of keeping a gap per absent tile. */
-.ov-tiles {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-flow: row dense;
-    gap: var(--space-4);
-    margin-top: var(--space-4);
-}
-
-@container (min-width: 620px) {
-    .ov-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@container (min-width: 860px) {
-    .ov-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .ov-tile--wide { grid-column: span 2; }
-}
-
+/* ============ The tiles under the live tiles (hub 1.189.0, variant G1) ============ */
+/* Storage, Cooling, Posture and BitLocker. Until 1.194.5 they were one grid of their own,
+   wide tiles spanning two of three columns and `dense` back-filling the hole a hidden one
+   left. They now sit in the board's columns above (Storage and Posture on the wide left,
+   Cooling and BitLocker on the narrow right), where a hidden tile leaves no hole at all --
+   most PCs report no posture and no BitLocker, many laptops no fans. `ov-tile--wide` still
+   marks the left-column tiles for the checklist rule below. */
 .ov-tile[hidden] {
     display: none;
 }
@@ -178,7 +201,7 @@
 }
 
 /* Two columns in the wide posture tile -- nine checks in one column made it the tallest
-   thing on the page; two keep it level with the BitLocker tile beside it. */
+   thing on the page. */
 @container (min-width: 860px) {
     .ov-tile--wide .checklist {
         display: grid;
