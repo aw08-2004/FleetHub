@@ -129,6 +129,16 @@ over the stable one. A box that fails stays open with what went wrong written ne
 the fix is a PR into `main` like anything else. The boxes below from before 2026-11-24 are owed
 on the production hub (or the named agent), as each send note says.
 
+### History badges compare against the fleet   ·   hub 1.195.0
+
+Each history card's badge now compares the PC's latest reading with the fleet's average over
+the same range. On the test hub, with at least two PCs reporting:
+- [ ] A PC that runs hotter than the rest: its Temperature badge reads *+N °C vs fleet avg* in
+  amber, and hovering it shows the fleet's average and the number of PCs.
+- [ ] A typical PC reads *in line with fleet* on most cards.
+- [ ] The 7 d and 30 d ranges show their badges within a second or two of the charts.
+- [ ] A metric only one PC reports (a single laptop's Battery) keeps the old *vs avg* badge.
+
 ### Overview cards keep their own height   ·   hub 1.194.5
 
 The Overview is two column stacks now (live tiles, Storage, Posture on the left; profile,
