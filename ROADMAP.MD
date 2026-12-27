@@ -131,6 +131,14 @@ on the production hub (or the named agent), as each send note says.
 
 ### History badges compare against the fleet   ·   hub 1.195.0
 
+The first 1.195.0 image (2026-12-27) did not start (a NameError at import in `app.py`). The
+owner withdrew it, and 1.195.0 was rebuilt from the fix rather than bumped to 1.195.1.
+- [ ] The owner's Docker hub, after `docker compose pull`: `docker image inspect` on
+  `ghcr.io/aw08-2004/fleethub:1.195.0` shows an `org.opencontainers.image.revision` label that
+  is the merge commit of this fix, not `c307f70` (the broken build), and the console loads.
+- [ ] Any hub on the in-app updater that installed the broken 1.195.0 is put back by hand: it
+  sees 1.195.0 against 1.195.0 and never updates.
+
 Each history card's badge now compares the PC's latest reading with the fleet's average over
 the same range. On the test hub, with at least two PCs reporting:
 - [ ] A PC that runs hotter than the rest: its Temperature badge reads *+N °C vs fleet avg* in
