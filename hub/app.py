@@ -181,7 +181,7 @@ if _env_acl_note:
 # the beta branch, which this once counted from, was retired on 2026-11-24).
 # Restart the hub service after; it is shown in the dashboard header so a stale/un-restarted
 # deployment is obvious at a glance.
-HUB_VERSION = "1.195.1"
+HUB_VERSION = "1.195.0"
 CHECK_INTERVAL = 5
 SPIKE_THRESHOLD = 10
 LHM_URL = "http://localhost:8085/data.json"
@@ -2827,9 +2827,10 @@ app.register_blueprint(create_wake_blueprint(
 # per PC whatever the window or the size of `readings`. The window is read by the history
 # route's own parser, so a badge and its chart always describe the same stretch of time.
 # **Both callables are lambdas because get_db_conn and _undated_history_window are defined
-# further down this file.** 1.195.0 passed get_db_conn by name here, which is a NameError at
-# import: the hub crash-looped on start and every operator lost the console until a
-# rollback (fixed in 1.195.1). Every test module that imports app fails on it at once.
+# further down this file.** The first 1.195.0 image passed get_db_conn by name here, which is
+# a NameError at import: the hub crash-looped on start and the console was gone. That image
+# was withdrawn and 1.195.0 rebuilt with this fix (owner's decision, 2026-12-27). Every test
+# module that imports app fails on it at once.
 app.register_blueprint(create_fleet_average_blueprint(
     lambda: get_db_conn(), login_required, access, HISTORY_METRIC_COLUMNS,
     resolve_window=lambda args: tuple(
