@@ -109,6 +109,7 @@ from reports_web import create_reports_blueprint
 from patches_web import create_patches_blueprint
 from discovery_web import create_discovery_blueprint
 from wake_web import create_wake_blueprint
+from fleet_average_web import create_fleet_average_blueprint
 from events_web import create_events_blueprint
 from capabilities_web import create_capabilities_blueprint
 from provisioning_web import create_provisioning_blueprint
@@ -180,7 +181,7 @@ if _env_acl_note:
 # the beta branch, which this once counted from, was retired on 2026-11-24).
 # Restart the hub service after; it is shown in the dashboard header so a stale/un-restarted
 # deployment is obvious at a glance.
-HUB_VERSION = "1.194.5"
+HUB_VERSION = "1.195.0"
 CHECK_INTERVAL = 5
 SPIKE_THRESHOLD = 10
 LHM_URL = "http://localhost:8085/data.json"
@@ -2820,6 +2821,17 @@ app.register_blueprint(create_reports_blueprint(DB_PATH, login_required, access,
 # confirmed against the moment its packet went out rather than against mere online-ness.
 app.register_blueprint(create_wake_blueprint(
     DB_PATH, login_required, access, machine_roster=lambda: backup_machine_roster()))
+
+# The fleet averages behind the machine page's "vs fleet avg" badges (hub 1.195.0): each PC
+# in the caller's scope sampled at a fixed number of points, so the cost is a few index seeks
+# per PC whatever the window or the size of `readings`. The window is read by the history
+# route's own parser (defined further down, hence the lambda), so a badge and its chart
+# always describe the same stretch of time.
+app.register_blueprint(create_fleet_average_blueprint(
+    get_db_conn, login_required, access, HISTORY_METRIC_COLUMNS,
+    resolve_window=lambda args: tuple(
+        to_epoch_seconds(dt) for dt in _undated_history_window(args.get("from"),
+                                                               args.get("to")))))
 
 # Network discovery and shadow IT (roadmap #18): what is on the subnet a managed machine is
 # sitting on, swept BY that machine because the hub is almost never on the network it is

@@ -2967,6 +2967,9 @@
       "shrink": "Reducir gráfico",
       "steady": "estable",
       "vs_avg": "{delta} vs. prom.",
+      "vs_fleet": "{delta} vs. prom. de la flota",
+      "fleet_steady": "en línea con la flota",
+      "fleet_avg_title": "Promedio de la flota en este intervalo: {avg} en {count} PC",
       "min_peak": "mín. {min} · pico {peak} a las {time}",
       "range_7d": "7 d",
       "range_30d": "30 d"

@@ -2967,6 +2967,9 @@
       "shrink": "Diagramm verkleinern",
       "steady": "stabil",
       "vs_avg": "{delta} ggü. Ø",
+      "vs_fleet": "{delta} ggü. Flotten-Ø",
+      "fleet_steady": "im Flottenschnitt",
+      "fleet_avg_title": "Flottendurchschnitt in diesem Zeitraum: {avg} über {count} PCs",
       "min_peak": "min. {min} · Spitze {peak} um {time}",
       "range_7d": "7 T.",
       "range_30d": "30 T."

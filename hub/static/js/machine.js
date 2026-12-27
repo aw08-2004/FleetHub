@@ -471,16 +471,73 @@ function deltaModifier(metric, delta) {
     return delta > 0 ? 'metric-card__delta--up' : 'metric-card__delta--down';
 }
 
-// The latest reading against the visible average. Hidden with fewer than two points: one
-// reading has no average to differ from.
+// The fleet's average for each metric over the window last loaded, from
+// GET /api/fleet/history-average (hub 1.195.0): { metrics: { key: { avg, machines } } }.
+// Null until the first answer arrives, and kept when a later request fails, so the badges
+// never flicker back to the old wording on one bad response.
+let fleetAverage = null;
+let fleetAverageAt = 0;
+let fleetAverageSeq = 0;
+// How often the averages are asked for again while the page follows the live edge. The
+// window slides every second, the fleet's average over it does not move that fast.
+const FLEET_AVERAGE_REFRESH_MS = 60 * 1000;
+
+// The fleet's average for this metric, or null when there is nothing to compare against:
+// no answer yet, or fewer than two PCs report the metric -- "vs the fleet" over this PC
+// alone would only be this PC against itself.
+function fleetAverageFor(metric) {
+    const entry = fleetAverage && fleetAverage.metrics && fleetAverage.metrics[metric.key];
+    if (!entry || !Number.isFinite(toNumber(entry.avg)) || !(entry.machines >= 2)) return null;
+    return { avg: Number(entry.avg), machines: entry.machines };
+}
+
+function formatDelta(metric, delta) {
+    const sign = delta > 0 ? '+' : '−';
+    const magnitude = metric.rate
+        ? formatRate(Math.abs(delta), metric.bits)
+        : `${Math.abs(delta).toFixed(metric.decimals ?? 1)} ${metric.unit}`;
+    return sign + magnitude;
+}
+
+// The latest reading against the FLEET's average over the same window (hub 1.195.0), so a
+// PC that runs hotter, busier or fuller than the rest stands out on its own page. "In line
+// with fleet" when the difference is under 10% of the fleet's average -- with a floor of one
+// unit for percentages and degrees, so a fleet idling at 2% CPU does not badge 3% as news.
+// The hover title says what the badge compares against and over how many PCs.
+function renderFleetDelta(panel, latest, fleet) {
+    const el = panel.deltaEl;
+    const metric = panel.metric;
+    const delta = latest.y - fleet.avg;
+    el.title = t('machine.history.fleet_avg_title', {
+        avg: formatMetricValue(metric, fleet.avg), count: fleet.machines,
+    });
+    const floor = metric.unit === '%' || metric.unit === '°C' ? 1 : 0;
+    if (Math.abs(delta) < Math.max(Math.abs(fleet.avg) * 0.1, floor)) {
+        el.textContent = t('machine.history.fleet_steady');
+        el.classList.add('metric-card__delta--flat');
+        return;
+    }
+    el.textContent = t('machine.history.vs_fleet', { delta: formatDelta(metric, delta) });
+    el.classList.add(deltaModifier(metric, delta));
+}
+
+// The latest reading against the fleet's average when there is one (renderFleetDelta);
+// otherwise, as before 1.195.0, against this PC's own visible average -- for a metric only
+// this PC reports, or while the fleet's answer is still on its way. Hidden with no reading.
 function renderDelta(panel, latest, summary) {
     const el = panel.deltaEl;
-    el.hidden = !(latest && summary.n > 1);
-    if (el.hidden) return;
     const metric = panel.metric;
+    const fleet = fleetAverageFor(metric);
+    el.hidden = !(latest && (fleet || summary.n > 1));
+    if (el.hidden) return;
+    el.className = 'metric-card__delta';
+    if (fleet) {
+        renderFleetDelta(panel, latest, fleet);
+        return;
+    }
+    el.removeAttribute('title');
     const delta = latest.y - summary.sum / summary.n;
     const span = summary.peak.y - summary.min.y;
-    el.className = 'metric-card__delta';
     // "Steady" when the difference is under 5% of the visible spread -- a 0.1 °C wobble on
     // a flat line badged "+0.1 vs avg" in amber was noise dressed as news.
     if (span === 0 || Math.abs(delta) < span * 0.05) {
@@ -488,12 +545,40 @@ function renderDelta(panel, latest, summary) {
         el.classList.add('metric-card__delta--flat');
         return;
     }
-    const sign = delta > 0 ? '+' : '−';
-    const magnitude = metric.rate
-        ? formatRate(Math.abs(delta), metric.bits)
-        : `${Math.abs(delta).toFixed(metric.decimals ?? 1)} ${metric.unit}`;
-    el.textContent = t('machine.history.vs_avg', { delta: sign + magnitude });
+    el.textContent = t('machine.history.vs_avg', { delta: formatDelta(metric, delta) });
     el.classList.add(deltaModifier(metric, delta));
+}
+
+// Ask for the fleet's averages over [minMs, maxMs] and re-caption every card. Asked AFTER
+// the machine's own history has loaded, because that request is what imports the window's
+// CSV archive days. Only the newest answer is used: a slow reply for the window before the
+// last zoom must not overwrite the current one.
+async function loadFleetAverage(minMs, maxMs) {
+    const seq = ++fleetAverageSeq;
+    const params = new URLSearchParams();
+    params.set('from', formatDateForApi(new Date(minMs)));
+    params.set('to', formatDateForApi(new Date(maxMs)));
+    try {
+        const res = await fetch(`/api/fleet/history-average?${params.toString()}`);
+        if (!res.ok) return;
+        const body = await res.json();
+        if (seq !== fleetAverageSeq || !body || !body.metrics) return;
+        fleetAverage = body;
+        fleetAverageAt = Date.now();
+        for (const p of panels) updatePanelStats(p);
+    } catch (e) {
+        // An older hub (no such route) or a dropped request: the badges keep what they had.
+    }
+}
+
+// While following the live edge, ask again once a minute for the window now on screen.
+function refreshFleetAverageIfStale() {
+    if (!followLive || panels.length === 0) return;
+    if (Date.now() - fleetAverageAt < FLEET_AVERAGE_REFRESH_MS) return;
+    const opts = panels[0].chart.options.scales.x;
+    if (!Number.isFinite(opts.min) || !Number.isFinite(opts.max)) return;
+    fleetAverageAt = Date.now();   // one request in flight at a time, even if it fails
+    void loadFleetAverage(opts.min, opts.max);
 }
 
 // When the peak was. 24-hour, like the charts' own axis and tooltip (HH:mm) -- the locale
@@ -548,6 +633,7 @@ function scheduleStats() {
     statsTimer = setTimeout(() => {
         statsTimer = null;
         for (const p of panels) updatePanelStats(p);
+        refreshFleetAverageIfStale();
     }, 1000);
 }
 
@@ -714,6 +800,7 @@ async function loadHistoryRange(minMs, maxMs, resolution, resetZoom) {
         noDataEl.style.display = anyData ? 'none' : 'block';
         setResolutionInUse(resolution);
         lastHistoryRequest = { minMs, maxMs, resolution };
+        void loadFleetAverage(minMs, maxMs);
     } finally {
         historyLoadInFlight = false;
         if (pendingHistoryLoad) {
