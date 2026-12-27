@@ -129,7 +129,10 @@ over the stable one. A box that fails stays open with what went wrong written ne
 the fix is a PR into `main` like anything else. The boxes below from before 2026-11-24 are owed
 on the production hub (or the named agent), as each send note says.
 
-### History badges compare against the fleet   ·   hub 1.195.0
+### History badges compare against the fleet   ·   hub 1.195.1
+
+1.195.0 did not start (a NameError at import in `app.py`); 1.195.1 is the same feature, fixed.
+- [ ] The hub comes up on 1.195.1 and the console loads.
 
 Each history card's badge now compares the PC's latest reading with the fleet's average over
 the same range. On the test hub, with at least two PCs reporting:
