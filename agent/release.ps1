@@ -2,13 +2,14 @@
     Temp Monitor - C# Agent Release Automation
 
     Runs the whole release flow in one command:
-      1. Bumps the version in AgentConfig.cs + TempMonitorAgent.csproj
+      1. Bumps the version in AgentConfig.cs + TempMonitorAgent.csproj, and dates the
+         -NotesFile heading: "## X.Y.Z (unreleased)" -> "## X.Y.Z (YYYY-MM-DD)"
       2. dotnet publish (self-contained single-file win-x64)
       3. Creates (or reuses) a GitHub release tagged agent-v<version>
       4. Signs the release: python sign_release.py --sign-agent
          (writes + signs agent/agent.manifest.json against the exact asset URL)
       5. Uploads the exe to that release as an asset
-      6. Commits agent.manifest.json + .sig
+      6. Commits agent.manifest.json + .sig (and the dated notes file)
       7. Pushes (only if -Push is given, or you confirm the interactive prompt)
 
     Requires: gh CLI (authenticated: `gh auth login`), dotnet SDK, Python +
@@ -77,6 +78,16 @@ function Ok($msg)   { Write-Host "  [ok] $msg"   -ForegroundColor Green }
 function Warn($msg) { Write-Host "  [!!] $msg"   -ForegroundColor Yellow }
 function Die($msg)  { Write-Host "  [xx] $msg"   -ForegroundColor Red; exit 1 }
 function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
+
+# The notes file is written ahead of the cut with "## X.Y.Z (unreleased)" as its heading -- the
+# date it will carry is not known yet. This swaps that placeholder for the day of the cut.
+# PowerShell's -replace is case-insensitive, so "(Unreleased)" is dated too.
+function Set-NotesDate([string]$text, [string]$date) {
+    return $text -replace ("(?m)^(##\s+" + [regex]::Escape($Version) + ")\s+\(unreleased\)"), "`$1 ($date)"
+}
+# Any heading still saying "(unreleased)" after the swap. Matches a heading of any level, so a
+# notes file for a different version passed by mistake is refused rather than published.
+$UnreleasedHeading = '(?im)^#+[^\r\n]*\(unreleased\)'
 
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { Die "Version must look like 3.0.1 (got '$Version')." }
 
@@ -225,6 +236,49 @@ if ($newCsprojText -eq $csprojText) {
 }
 
 # ----------------------------------------------------------------------
+# 1b. Date the release notes
+# ----------------------------------------------------------------------
+# A released version never says "unreleased". The notes are drafted on main ahead of the cut
+# as "## X.Y.Z (unreleased)", and for 3.54.0, 3.55.0 and the 3.56.0 beta nothing ever swapped
+# that for the date: the file on main kept the tag after the build was signed and installing
+# on machines, and the GitHub release bodies had to be cleaned by hand. The swap was a step a
+# person had to remember, so it is this script's job now -- here, before anything is built or
+# published, so the dated file is what gh reads in step 3 and what step 6 commits beside the
+# manifest.
+#
+# A heading that still says "(unreleased)" after the swap stops the release outright. Rejected:
+# warning and carrying on -- the whole failure was a tag nobody noticed, and a yellow line in a
+# long run is noticed no better. tests/test_release_notes_dated.py checks main for the same
+# thing after the fact, for a release cut some other way.
+Step "Dating the release notes"
+$NotesDate = (Get-Date).ToString("yyyy-MM-dd")
+if ($NotesFile) {
+    if (-not (Test-Path $NotesFile)) { Die "No notes file at $NotesFile." }
+    # Resolved once, here. Step 6 runs git from the repo root, where a path given relative to
+    # agent/ (".\release-notes\3.27.0.md", as the usage line has it) names nothing.
+    $NotesFile = (Resolve-Path $NotesFile).Path
+    # ReadAllText(UTF8) for the same reason as the preview in step 3; it also drops a BOM, and
+    # WriteAllText below writes none, which is how every notes file in the repo is stored.
+    $notesText = [System.IO.File]::ReadAllText($NotesFile, [System.Text.Encoding]::UTF8)
+    $datedText = Set-NotesDate $notesText $NotesDate
+    if ($datedText -match $UnreleasedHeading) {
+        Die ("$NotesFile still has a heading that says (unreleased): '$($Matches[0].Trim())'. " +
+             "Its heading should be '## $Version (unreleased)' or '## $Version (YYYY-MM-DD)' -- " +
+             "is this the notes file for $Version?")
+    }
+    if ($datedText -ne $notesText) {
+        if (-not $DryRun) {
+            [System.IO.File]::WriteAllText($NotesFile, $datedText, [System.Text.UTF8Encoding]::new($false))
+        }
+        Ok "Notes heading -> ## $Version ($NotesDate)$(if($DryRun){' (dry-run, not written)'})"
+    } else {
+        Ok "Notes already dated"
+    }
+} elseif ($Notes -match '(?i)\(unreleased\)') {
+    Die "-Notes says (unreleased). A released version never does -- take it out."
+}
+
+# ----------------------------------------------------------------------
 # 2. Publish
 # ----------------------------------------------------------------------
 Step "Publishing self-contained single-file exe"
@@ -255,6 +309,8 @@ if ($DryRun) {
         # codepage on 5.1, which would show mojibake for the dashes and arrows the notes
         # use and send you hunting a corruption that is not in the file.
         $notesBody = [System.IO.File]::ReadAllText((Resolve-Path $NotesFile), [System.Text.Encoding]::UTF8)
+        # A dry run left the file undated in step 1b; show the heading a real run publishes.
+        $notesBody = Set-NotesDate $notesBody $NotesDate
         $notesFrom = $NotesFile
     } else {
         $notesBody = if ($Notes) { $Notes } else { "Agent v$Version" }
@@ -368,10 +424,18 @@ Step "Committing manifest"
 Push-Location $RepoRoot
 try {
     if ($DryRun) {
-        Say "[dry-run] git add agent/agent.manifest.json agent/agent.manifest.json.sig agent/manifests/$Version.json agent/manifests/$Version.json.sig agent/src/.../AgentConfig.cs agent/src/.../TempMonitorAgent.csproj"
+        Say "[dry-run] git add agent/agent.manifest.json agent/agent.manifest.json.sig agent/manifests/$Version.json agent/manifests/$Version.json.sig agent/src/.../AgentConfig.cs agent/src/.../TempMonitorAgent.csproj$(if ($NotesFile) { " $NotesFile" })"
         Say "[dry-run] git commit -m `"Release agent v$Version`""
     } else {
-        git add $ManifestPath "$ManifestPath.sig" $PinnedManifestPath "$PinnedManifestPath.sig" $ConfigCs $Csproj
+        $toStage = @($ManifestPath, "$ManifestPath.sig", $PinnedManifestPath, "$PinnedManifestPath.sig", $ConfigCs, $Csproj)
+        # The notes file dated in step 1b goes in the same commit, or main keeps the
+        # "(unreleased)" heading this step exists to remove. Only when it lives in this repo:
+        # a notes file from elsewhere makes git add fail, and that failure lands after the
+        # release is already public.
+        if ($NotesFile -and $NotesFile.StartsWith($RepoRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $toStage += $NotesFile
+        }
+        git add @toStage
         if ($LASTEXITCODE -ne 0) { Die "git add failed -- nothing was committed." }
         $staged = git diff --cached --name-only
         if (-not $staged) {
