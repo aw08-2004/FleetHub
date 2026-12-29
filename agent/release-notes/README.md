@@ -15,7 +15,13 @@ From 3.43.0 on, notes use the Conventional Changelog layout that release-please 
 (the owner's choice, 2026-10-09). Files up to 3.42.0 are long-form prose and are left as
 they were published.
 
-- A heading `## X.Y.Z (YYYY-MM-DD)`, the date the release is cut.
+- A heading `## X.Y.Z (YYYY-MM-DD)`, the date the release is cut. Notes drafted on `main`
+  before the cut say `## X.Y.Z (unreleased)` instead; `release.ps1 -NotesFile` swaps that
+  for the day it runs, publishes the dated text and commits the file with the manifest, and
+  it refuses to release a notes file that still has an `(unreleased)` heading after the
+  swap. A released version never says "unreleased" -- 3.54.0, 3.55.0 and the 3.56.0 beta
+  did, because the swap used to be done by hand -- and `tests/test_release_notes_dated.py`
+  fails if one does on `main`, for the Linux and Android agents too.
 - Only the sections that have entries, in this order: `### ⚠ BREAKING CHANGES`,
   `### Features`, `### Bug Fixes`, `### Performance Improvements`, `### Code Refactoring`,
   `### Documentation`, `### Tests`.
